@@ -435,6 +435,10 @@ def render_comparative_intelligence(snapshot, *, active_id=None, macros=None, on
     ))
     st.caption("Calibrated scores share a model scale, not an expected-return scale. Prices, range widths, "
                "and trail points retain their own instrument units; they are not compared, ranked, or converted here.")
+    from .intelligence_exports import export_comparison, render_export_button
+
+    render_export_button(export_comparison(items, macros=macros, pair_studies=pair_studies, frames=frames),
+                         key="v6_export_comparison", label="Download comparison")
     st.subheader("Cross-Asset Relationships")
     if len(items) < 2:
         st.info("Select at least two instruments to review relationship evidence.")

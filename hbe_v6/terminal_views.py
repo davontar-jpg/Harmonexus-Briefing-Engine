@@ -205,30 +205,32 @@ def _history_chart(points: Sequence[HistoryPoint], instrument: str) -> None:
 
 
 def render_intelligence_archive(snapshot: Snapshot, *, history=None, active_id: str | None = None) -> None:
-    _intro("HISTORICAL RECORD", "Intelligence Archive",
-           "Stored score publications, not a price chart or proof of market observations.")
-    options = list(snapshot)
-    if not options:
-        _empty("No instruments in the snapshot", "An instrument must be available before history can be inspected.")
-        return
-    widget, saved = "v6_archive_control", "v6_archive_preference"
-    preferred = st.session_state.get(saved) or active_id or "XAGUSD"
-    selected = st.selectbox("Archived instrument", options,
-                            index=options.index(preferred) if preferred in snapshot else 0, key=widget,
-                            on_change=_remember, args=(widget, saved))
-    if selected is None:
-        return
-    points = archived_readings(history, selected, as_of=snapshot[selected].generated_at)
-    if not points:
-        _empty("No qualified history for this instrument",
-               "The source didn't supply usable score publications with unambiguous timestamps. No history was inferred.")
-        return
-    st.caption("Linked workbook Score_History · Stored directional score is distinct from the current calibrated display bias.")
-    _history_chart(points, selected)
-    _table("Most recent archived publications", ("Published UTC", "Direction", "Directional score", "Confidence"),
-           ((_text(_date(point.published_at, full=True)), _direction(point.direction),
-             _number_text(point.directional, signed=True, suffix="/10"), _percent(point.confidence))
-            for point in reversed(points[-32:])))
+    from .archive_views import render_indexed_archive
+
+    render_indexed_archive(snapshot, index=terminal_archive_index(snapshot, history), active_id=active_id)
+
+
+@st.cache_data(ttl=300, max_entries=6, show_spinner=False)
+def _qualified_archive(history, as_of, fixture):
+    from .archive_intelligence import ArchiveKind, build_archive
+
+    kind = ArchiveKind.FIXTURE if fixture else ArchiveKind.ORIGINAL
+    return build_archive(history, as_of=as_of, kind=kind)
+
+
+def terminal_archive_index(snapshot, history):
+    from .archive_intelligence import ArchiveIndex
+
+    item = next(iter(snapshot.values()), None)
+    if item is None or history is None:
+        return ArchiveIndex(())
+    published = max((evidence.published_at for reading in snapshot.values()
+                     if (evidence := reading.evidence["directional_score"]).published_at is not None),
+                    default=item.generated_at.replace(second=0, microsecond=0))
+    # Retain one cached archive per score run. Never join a history record newer
+    # than the score publication we are rendering; fixture clocks are fixed.
+    clock = item.generated_at if item.source_mode == "fixture" else min(published, item.generated_at)
+    return _qualified_archive(history, clock, item.source_mode == "fixture")
 
 
 def render_research_observatory(snapshot: Snapshot) -> None:
@@ -249,11 +251,16 @@ def render_research_observatory(snapshot: Snapshot) -> None:
 
 
 def render_destination(destination: str, snapshot: Snapshot, *, history=None, active_id: str | None = None,
-                       runtime=None, frames=None, priorities=(), on_open=None, pair_studies=()) -> None:
+                       runtime=None, frames=None, priorities=(), on_open=None, pair_studies=(),
+                       archive_index=None) -> None:
     """Dispatch a named shell destination; Instrument Intelligence has its own renderer."""
     if destination == "Global Command Center":
         from .discovery_command import render_global_command
+        from .intelligence_exports import export_global, render_export_button
         render_global_command(snapshot, runtime=runtime, frames=frames, priorities=priorities, open_instrument=on_open)
+        if snapshot:
+            render_export_button(export_global(snapshot, runtime=runtime, frames=frames),
+                                 key="v6_export_global", label="Download global briefing")
     elif destination == "Opportunity Radar":
         from .discovery_radar import render_opportunity_radar as render_discovery_radar
         render_discovery_radar(snapshot, history=history, runtime=runtime, frames=frames,
@@ -263,7 +270,14 @@ def render_destination(destination: str, snapshot: Snapshot, *, history=None, ac
         render_discovery_compare(snapshot, active_id=active_id, on_open=on_open, pair_studies=pair_studies,
                                  frames=frames, runtime=runtime)
     elif destination == "Intelligence Archive":
-        render_intelligence_archive(snapshot, history=history, active_id=active_id)
+        if archive_index is None:
+            render_intelligence_archive(snapshot, history=history, active_id=active_id)
+        else:
+            from .archive_views import render_indexed_archive
+            render_indexed_archive(snapshot, index=archive_index, active_id=active_id)
+        st.caption("Retrospective studies are available in the observatory. Current briefing snapshots, protected "
+                   "delivery records and live catalysts are not retroactively joined to historical readings.")
+        st.link_button("Browse published research", "?view=observatory&instrument=XAGUSD")
     elif destination == "Research & Data Observatory":
         render_research_observatory(snapshot)
         from .analytics_review import render_universe_capabilities

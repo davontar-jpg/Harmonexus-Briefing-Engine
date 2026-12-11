@@ -25,7 +25,7 @@ The normal V6 dashboard does not access the private Apps Script candle buffers o
 python -m streamlit run v6_terminal.py --server.address 127.0.0.1 --server.fileWatcherType none -- --fixture
 ```
 
-For a private historical review, remove `--fixture` and supply `--private-silver-history=PATH` after the Streamlit argument separator, only with an already authorized SQLite path. The launch fails closed if the server is not explicitly bound to loopback. This does not add or activate a production data feed.
+For a private historical review, use the [unlocked local CIO launch](V6_CHARACTER_07_CIO_ARCHIVE.md), remove `--fixture`, and also supply `--private-silver-history=PATH` after the Streamlit argument separator, only with an already authorized SQLite path. A loopback bind and an unlocked owner session are both required. This does not add or activate a production data feed.
 
 ## Verification and rollback
 

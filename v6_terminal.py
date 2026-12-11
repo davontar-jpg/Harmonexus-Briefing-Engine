@@ -2,13 +2,20 @@
 from html import escape
 from datetime import datetime, timezone
 from pathlib import Path
+import sqlite3
 import sys
 from time import monotonic
 
 import streamlit as st
 
 from hbe_v6.acquisition_publication import load_market_references
+from hbe_v6.archive_intelligence import merge_archive
+from hbe_v6.cio_workspace import (
+    hydrate_owner_preferences, owner_gate, persist_owner_preferences, render_cio_workspace,
+)
+from hbe_v6.intelligence_exports import export_reference, render_export_button
 from hbe_v6.reference_workspace import render_reference_directory, render_reference_workspace
+from hbe_v6.release_entry import RELEASE_VERSION, ROLLBACK_URL_QUERY
 from hbe_v6.registry import load_registry
 from hbe_v6.terminal_instrument import render_instrument
 from hbe_v6.terminal_navigation import (
@@ -16,10 +23,9 @@ from hbe_v6.terminal_navigation import (
     find_instruments, note_recent, owner_priorities, parse_route, reading_label, terminal_registry,
 )
 from hbe_v6.terminal_source import SOURCE_REFRESH_SECONDS, acquire_source, requested_fixture, workspace_refresh_due
-from hbe_v6.terminal_views import render_destination
+from hbe_v6.terminal_views import render_destination, terminal_archive_index
 from hbe_v6.terminal_visual import apply_terminal_visuals
 
-st.set_page_config(page_title="Harmonexus | Intelligence Terminal", layout="wide", initial_sidebar_state="auto")
 _SEARCH_KEY = "hbe_instrument_search"
 _SEARCH_SELECTED = "hbe_search_selected"
 _SOURCE_RENDERED_AT = "hbe_source_rendered_at"
@@ -158,7 +164,7 @@ def _quick_search(snapshot):
         st.caption("Showing the first eight matches. Refine the query to narrow the directory.")
 
 
-def _sidebar(snapshot):
+def _sidebar(snapshot, *, hosted=False):
     registry = load_registry()
     with st.sidebar:
         st.html('<div class="hbe-nav-identity"><span class="hbe-eyebrow">Harmonexus</span>'
@@ -166,6 +172,8 @@ def _sidebar(snapshot):
         with st.container(key="hbe_terminal_nav"):
             st.radio("Workspaces", tuple(DESTINATIONS), format_func=DESTINATIONS.__getitem__,
                      key=NAV_KEY, on_change=_switch_destination)
+            if hosted:
+                st.link_button("Legacy dashboard", ROLLBACK_URL_QUERY, width="stretch")
         with st.container(key="hbe_terminal_directory"):
             st.html('<h2 class="hbe-directory-heading">Instrument directory</h2>')
             st.caption("FLAGSHIP · SILVER")
@@ -207,7 +215,7 @@ def _header(source, route):
     timestamp = stamp.strftime("Published %d %b %Y · %H:%M UTC") if stamp else "Not published"
     publication = (f'<time datetime="{stamp.isoformat()}">{escape(timestamp)}</time>' if stamp
                    else escape(timestamp))
-    mode = "LOCAL PREVIEW · SYNTHETIC" if source.fixture else "READ-ONLY TERMINAL"
+    mode = "LOCAL PREVIEW · SYNTHETIC" if source.fixture else f"V{RELEASE_VERSION} · READ-ONLY TERMINAL"
     with st.container(key="hbe_terminal_header"):
         st.html(
             '<header class="hbe-masthead" id="hbe-terminal-top" aria-label="Terminal command bar">'
@@ -225,25 +233,63 @@ def _header(source, route):
             _quick_search(source.instruments)
 
 
-def main():
+def _archive_index(source, owner_store):
+    index = terminal_archive_index(source.instruments, source.history)
+    if owner_store is None:
+        return index
+    from hbe_v6.archive_store import load_local_archive
+
+    try:
+        return merge_archive(index, load_local_archive(owner_store=owner_store, as_of=datetime.now(timezone.utc)))
+    except (OSError, ValueError, sqlite3.Error):
+        st.warning("The private retained archive could not be verified. The workbook view is unchanged.")
+        return index
+
+
+def _retain_workbook_history(source, owner_store):
+    if owner_store is None or source.fixture or source.history is None:
+        return
+    if st.button("Retain current workbook history locally", key="_hbe_cio_capture_archive"):
+        from hbe_v6.archive_store import capture_local_archive
+
+        try:
+            result = capture_local_archive(terminal_archive_index(source.instruments, source.history),
+                                           owner_store=owner_store, as_of=datetime.now(timezone.utc))
+        except (OSError, ValueError, sqlite3.Error):
+            st.warning("The private retained archive could not complete that capture.")
+        else:
+            st.success(f"{result.captured:,} new publications retained · {result.unchanged:,} already held · "
+                       f"{result.conflicts:,} conflicts quarantined. No workbook data was changed.")
+
+
+def main(*, hosted=False):
+    st.set_page_config(page_title="Harmonexus | Intelligence Terminal", layout="wide", initial_sidebar_state="auto")
     apply_terminal_visuals(st)
     invalid_link = _initialize_navigation()
+    argv = () if hosted else sys.argv[1:]
     try:
-        fixture = requested_fixture()
+        fixture = None if hosted else requested_fixture()
     except ValueError:
         st.error("Unknown preview scenario. Use base, stale, failure, or empty.")
         st.stop()
     try:
-        private_archive = _requested_private_archive(sys.argv[1:], st.get_option("server.address"), fixture=bool(fixture))
+        private_archive = _requested_private_archive(argv, st.get_option("server.address"), fixture=bool(fixture))
     except ValueError as error:
         st.error(str(error))
         st.stop()
+    owner = owner_gate(argv, st.get_option("server.address"), fixture=bool(fixture))
+    hydrate_owner_preferences(owner.store)
+    if owner.store is None:
+        private_archive = None
+    if owner.store is not None:
+        _remember_active()
     st.session_state[_SOURCE_RENDERED_AT] = monotonic()
     source = acquire_source(fixture)
     references = load_market_references()
     route, symbol = st.session_state[NAV_KEY], st.session_state[INSTRUMENT_KEY]
     _header(source, route)
-    _sidebar(source.instruments)
+    _sidebar(source.instruments, hosted=hosted)
+    persist_owner_preferences(owner.store)
     if invalid_link:
         st.html('<p class="hbe-empty" role="status">Instrument link not recognized. '
                 'Use the directory to open a supported briefing.</p>')
@@ -257,18 +303,32 @@ def main():
         if route == "instrument":
             if symbol in references:
                 render_reference_workspace(references[symbol])
+                render_export_button(export_reference(references[symbol]), key=f"v6_reference_export_{symbol}",
+                                     label="Download reference briefing")
             else:
-                render_instrument(source.instruments[symbol], universe=source.instruments, runtime=source.runtime,
+                item = source.instruments[symbol]
+                render_instrument(item, universe=source.instruments, runtime=source.runtime,
                                   frames=source.workspace_frames,
                                   series_loader=lambda item: _workspace_series(item, private_archive))
+                with st.expander("Archived thesis evolution", key=f"v6_thesis_{symbol}", on_change="rerun") as thesis:
+                    if thesis.open:
+                        from hbe_v6.archive_views import render_instrument_timeline
+                        render_instrument_timeline(_archive_index(source, owner.store), symbol, disclosure=False)
             favorite = symbol in st.session_state[FAVORITE_KEY]
             st.button(f"{'Remove from' if favorite else 'Add to'} favorites · {symbol}",
                       key="hbe_toggle_favorite", on_click=_toggle_favorite)
+        elif route == "cio":
+            _retain_workbook_history(source, owner.store)
+            index = _archive_index(source, owner.store) if owner.store is not None else None
+            render_cio_workspace(owner, source.instruments, active_id=symbol, runtime=source.runtime,
+                                 frames=source.workspace_frames, archive_rows=index.records if index else (),
+                                 on_open=_open_instrument)
         else:
             pins = owner_priorities(st.session_state.get(PRIORITY_KEY, ()))
             render_destination(DESTINATIONS[route], source.instruments, history=source.history, active_id=symbol,
                                runtime=source.runtime, frames=source.workspace_frames,
-                               priorities=pins, on_open=_open_instrument)
+                               priorities=pins, on_open=_open_instrument,
+                               archive_index=_archive_index(source, owner.store) if route == "archive" else None)
             if route in ("radar", "observatory"):
                 render_reference_directory(references, ledger=route == "observatory", priorities=pins)
         st.html('<p class="hbe-terminal-end"><a href="#hbe-terminal-top">Back to workspace header</a></p>')

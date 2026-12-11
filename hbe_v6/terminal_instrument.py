@@ -487,3 +487,7 @@ def render_instrument(snapshot: InstrumentIntelligence, *, universe=None, runtim
                 render_trend(item)
                 st.html(_section("Risk and invalidation", _thesis_markup(item), code="risk",
                                  label="Decision context, not execution"))
+    from .intelligence_exports import export_instrument, render_export_button
+
+    render_export_button(export_instrument(item, macro=macro), key=f"v6_instrument_export_{symbol}",
+                         label="Download instrument briefing")

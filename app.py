@@ -11,6 +11,15 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from hbe_v6.release_entry import RELEASE_URL_QUERY, use_v6
+
+_V6_DISABLED = os.environ.get("HBE_V6_DISABLED") == "1"
+if __name__ == "__main__" and use_v6(st.query_params, disabled=_V6_DISABLED):
+    from v6_terminal import main as render_v6_terminal
+
+    render_v6_terminal(hosted=True)
+    st.stop()
+
 import hel_cartographer as hel
 from hel_runtime import SemanticTokenRole
 from market_calendar_watch import get_market_calendar_watch
@@ -692,6 +701,8 @@ live_sheet_configured = bool(
 )
 
 with st.sidebar:
+    if not _V6_DISABLED:
+        st.link_button("Open Harmonexus V6 terminal", RELEASE_URL_QUERY, width="stretch")
     st.markdown(
         hel.operator_panel_heading(
             "Operator apparatus",

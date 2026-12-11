@@ -11,6 +11,7 @@ DESTINATIONS = {
     "instrument": "Instrument Intelligence",
     "compare": "Comparative Intelligence",
     "archive": "Intelligence Archive",
+    "cio": "Personal CIO Workspace",
     "observatory": "Research & Data Observatory",
 }
 GROUPS = {
