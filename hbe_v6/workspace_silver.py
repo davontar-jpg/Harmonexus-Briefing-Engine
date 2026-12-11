@@ -274,6 +274,42 @@ def _archives_for(item):
         return None, {}
 
 
+def silver_research_coverage(item: InstrumentIntelligence) -> frozenset[str]:
+    """Capability inputs from existing validated aggregates; never read raw bars."""
+    if not _silver(item):
+        return frozenset()
+    coverage = set()
+    if _approved_trails(item) is not None:
+        coverage.add("trend_preservation")
+    _, archives = _archives_for(item)
+    for record in archives.values():
+        if record.get("daily"):
+            coverage.update(("daily", "extreme_timing"))
+        if record.get("weeklyExtremes"):
+            coverage.update(("weekly", "extreme_timing"))
+        if record.get("daily") and record.get("sessionScope"):
+            coverage.add("session_behavior")
+        if any(isinstance(event, Mapping) and event for event in _mapping(record.get("events")).values()):
+            coverage.add("event_conditioning")
+        if _mapping(record.get("analogCandidate")).get("promoted") is False:
+            coverage.add("analog_rejected")
+    return frozenset(coverage)
+
+
+def silver_analog_validation(item: InstrumentIntelligence) -> tuple[tuple[str, int, float, float], ...]:
+    """Keep failed or inconclusive published comparisons discoverable."""
+    _, archives = _archives_for(item)
+    results = []
+    for name, record in archives.items():
+        result = _mapping(record.get("analogCandidate"))
+        n = result.get("pairedHoldoutN")
+        analog = _mapping(result.get("analogAbsoluteError")).get("p50")
+        baseline = _mapping(result.get("baselineAbsoluteError")).get("p50")
+        if result.get("promoted") is False and type(n) is int and n > 0 and _finite(analog) and _finite(baseline):
+            results.append((_ARCHIVES[name], n, analog, baseline))
+    return tuple(results)
+
+
 def _timing_leader(rows):
     candidates = [(name, record["hits"]) for name, record in _mapping(rows).items()
                   if _mapping(record).get("n", 0) > 0 and type(_mapping(record).get("hits")) is int]

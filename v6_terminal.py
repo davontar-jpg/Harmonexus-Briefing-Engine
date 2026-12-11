@@ -234,7 +234,8 @@ def main():
             st.button(f"{'Remove from' if favorite else 'Add to'} favorites · {symbol}",
                       key="hbe_toggle_favorite", on_click=_toggle_favorite)
         else:
-            render_destination(DESTINATIONS[route], source.instruments, history=source.history, active_id=symbol)
+            render_destination(DESTINATIONS[route], source.instruments, history=source.history, active_id=symbol,
+                               runtime=source.runtime, frames=source.workspace_frames)
         st.html('<p class="hbe-terminal-end"><a href="#hbe-terminal-top">Back to workspace header</a></p>')
     if route == "instrument" and not source.fixture and source.connection != "not_configured":
         _refresh_open_workspace()

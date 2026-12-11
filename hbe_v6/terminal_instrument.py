@@ -438,6 +438,7 @@ def render_instrument(snapshot: InstrumentIntelligence, *, universe=None, runtim
                       series=(), series_loader=None) -> None:
     """Render the selected analytical tab without loading tabs the operator has not opened."""
     from .workspace_auction import render_auction
+    from .analytics_review import render_instrument_capabilities, render_relationship_catalog
     from .workspace_evidence import enrich_workspace
     from .workspace_macro import build_workspace_macro, calendar_markers, render_calendar, render_intermarket, render_macro
     from .workspace_silver import render_historical, render_trend
@@ -475,10 +476,12 @@ def render_instrument(snapshot: InstrumentIntelligence, *, universe=None, runtim
                 render_calendar(macro)
             elif name == "Intermarket":
                 render_intermarket(macro)
+                render_relationship_catalog(item)
             elif name == "Historical Research":
                 if symbol == "XAGUSD":
                     render_historical(item)
                 render_shared_temporal(item)
+                render_instrument_capabilities(item, macro, series=series)
                 st.html(_coverage(item))
             else:
                 render_trend(item)

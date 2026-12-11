@@ -343,7 +343,8 @@ def render_research_observatory(snapshot: Snapshot) -> None:
     st.caption("A registered source is not proof of a current observation, provider access, or operational eligibility.")
 
 
-def render_destination(destination: str, snapshot: Snapshot, *, history=None, active_id: str | None = None) -> None:
+def render_destination(destination: str, snapshot: Snapshot, *, history=None, active_id: str | None = None,
+                       runtime=None, frames=None) -> None:
     """Dispatch a named shell destination; Instrument Intelligence has its own renderer."""
     if destination == "Global Command Center":
         render_command_center(snapshot)
@@ -355,5 +356,7 @@ def render_destination(destination: str, snapshot: Snapshot, *, history=None, ac
         render_intelligence_archive(snapshot, history=history, active_id=active_id)
     elif destination == "Research & Data Observatory":
         render_research_observatory(snapshot)
+        from .analytics_review import render_universe_capabilities
+        render_universe_capabilities(snapshot, runtime=runtime, frames=frames, active_id=active_id)
     else:
         raise ValueError("Unknown terminal review destination.")
