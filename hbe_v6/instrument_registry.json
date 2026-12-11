@@ -1,0 +1,275 @@
+{
+  "schema_version": 1,
+  "instruments": [
+    {
+      "id": "XAGUSD",
+      "display_symbol": "XAGUSD",
+      "name": "Silver",
+      "priority": "flagship",
+      "additional_modules": ["silver_temporal_research","auction_context","trend_preservation_research"],
+      "asset_class": "metal",
+      "quote_currency": "USD",
+      "price_unit": "USD_per_troy_ounce",
+      "related_instruments": ["DXY","GOLD","US10Y"],
+      "fundamental_relationships": ["real_yields","commercial_positioning","industrial_demand"],
+      "provider_symbols": [
+        {"provider":"biquote","symbol":"XAGUSD","purpose":"indicative_otc_midpoint","access":"configured","source":"src/30_AuctionCandles.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8","notes":"Indicative OTC midpoint. UTC calendar windows are not venue sessions."},
+        {"provider":"oanda_v20","symbol":"XAG_USD","purpose":"indicative_otc_midpoint","access":"conditional","source":"src/30_AuctionCandles.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8","notes":"Read-only midpoint candles; account entitlement and reviewed session profile required."},
+        {"provider":"cftc_legacy","symbol":"SILVER - COMMODITY EXCHANGE INC.","purpose":"positioning_proxy","access":"configured","source":"src/02_DataFeeds.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"COMEX_DL_SI1!, 60(2)","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"},
+        {"provider":"research_library","symbol":"FX_XAGUSD","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "GOLD",
+      "display_symbol": "GOLD",
+      "name": "Gold",
+      "asset_class": "metal",
+      "quote_currency": null,
+      "price_unit": null,
+      "related_instruments": ["DXY","XAGUSD","US10Y"],
+      "fundamental_relationships": ["real_yields","commercial_positioning"],
+      "provider_symbols": [
+        {"provider":"cftc_legacy","symbol":"GOLD - COMMODITY EXCHANGE INC.","purpose":"positioning_proxy","access":"configured","source":"src/02_DataFeeds.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"TVC_GOLD, 60(1)","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "COPPER",
+      "display_symbol": "COPPER",
+      "name": "Copper",
+      "asset_class": "metal",
+      "quote_currency": null,
+      "price_unit": null,
+      "related_instruments": ["DXY","SPX500","RUSSELL2000"],
+      "fundamental_relationships": ["industrial_demand","commercial_positioning"],
+      "provider_symbols": [
+        {"provider":"cftc_legacy","symbol":"COPPER- #1 - COMMODITY EXCHANGE INC.","purpose":"positioning_proxy","access":"configured","source":"src/02_DataFeeds.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"COMEX_DL_HG1!, 60(2)","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "PLATINUM",
+      "display_symbol": "PLATINUM",
+      "name": "Platinum",
+      "asset_class": "metal",
+      "quote_currency": null,
+      "price_unit": null,
+      "related_instruments": ["DXY","GOLD"],
+      "fundamental_relationships": ["industrial_demand","commercial_positioning"],
+      "provider_symbols": [
+        {"provider":"cftc_legacy","symbol":"PLATINUM - NEW YORK MERCANTILE EXCHANGE","purpose":"positioning_proxy","access":"configured","source":"src/02_DataFeeds.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"NYMEX_DL_PL1!","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "US30",
+      "display_symbol": "US30",
+      "name": "Dow Jones",
+      "asset_class": "equity",
+      "quote_currency": null,
+      "price_unit": "index_points",
+      "related_instruments": ["SPX500","US10Y","US30Y"],
+      "fundamental_relationships": ["volatility","treasury_yields"],
+      "provider_symbols": [
+        {"provider":"cftc_tff","symbol":"DJIA x $5 - CHICAGO BOARD OF TRADE","purpose":"positioning_proxy","access":"configured","source":"src/02_DataFeeds.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"CAPITALCOM_US30, 60(2)","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"},
+        {"provider":"research_library","symbol":"TVC_DJI","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "SPX500",
+      "display_symbol": "SPX500",
+      "name": "S&P 500",
+      "asset_class": "equity",
+      "quote_currency": null,
+      "price_unit": "index_points",
+      "related_instruments": ["US30","NAS100","RUSSELL2000","US10Y"],
+      "fundamental_relationships": ["volatility","treasury_yields"],
+      "provider_symbols": [
+        {"provider":"cftc_tff","symbol":"E-MINI S&P 500 - CHICAGO MERCANTILE EXCHANGE","purpose":"positioning_proxy","access":"configured","source":"src/02_DataFeeds.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"SP_SPX","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "NAS100",
+      "display_symbol": "NAS100",
+      "name": "Nasdaq 100",
+      "asset_class": "equity",
+      "quote_currency": null,
+      "price_unit": "index_points",
+      "related_instruments": ["SPX500","US5Y","US10Y"],
+      "fundamental_relationships": ["volatility","treasury_yields"],
+      "provider_symbols": [
+        {"provider":"cftc_tff","symbol":"NASDAQ MINI - CHICAGO MERCANTILE EXCHANGE","purpose":"positioning_proxy","access":"configured","source":"src/02_DataFeeds.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"NASDAQ_DLY_NDX, 60(2)","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "RUSSELL2000",
+      "display_symbol": "RUSSELL2000",
+      "name": "Russell 2000",
+      "asset_class": "equity",
+      "quote_currency": null,
+      "price_unit": "index_points",
+      "related_instruments": ["SPX500","COPPER","US10Y"],
+      "fundamental_relationships": ["volatility","treasury_yields"],
+      "provider_symbols": [
+        {"provider":"cftc_tff","symbol":"RUSSELL E-MINI - CHICAGO MERCANTILE EXCHANGE","purpose":"positioning_proxy","access":"configured","source":"src/02_DataFeeds.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"OANDA_US2000USD, 60(2)","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"},
+        {"provider":"research_library","symbol":"IG_RUSSELL, 60(2)","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "DXY",
+      "display_symbol": "DXY",
+      "name": "US Dollar Index",
+      "asset_class": "fx-index",
+      "quote_currency": null,
+      "price_unit": "index_points",
+      "related_instruments": ["XAGUSD","GOLD","EURUSD","US2Y"],
+      "fundamental_relationships": ["treasury_yields","commercial_positioning"],
+      "provider_symbols": [
+        {"provider":"cftc_legacy","symbol":"USD INDEX - ICE FUTURES U.S.","purpose":"positioning_proxy","access":"configured","source":"src/02_DataFeeds.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"TVC_DXY","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "EURUSD",
+      "display_symbol": "EURUSD",
+      "name": "Euro / US Dollar",
+      "asset_class": "fx",
+      "quote_currency": "USD",
+      "price_unit": "quote_currency_per_base_unit",
+      "related_instruments": ["DXY","US2Y"],
+      "fundamental_relationships": ["treasury_yields","commercial_positioning"],
+      "provider_symbols": [
+        {"provider":"cftc_tff","symbol":"EURO FX - CHICAGO MERCANTILE EXCHANGE","purpose":"positioning_proxy","access":"configured","source":"src/02_DataFeeds.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"OANDA_EURUSD","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "GBPUSD",
+      "display_symbol": "GBPUSD",
+      "name": "Sterling / US Dollar",
+      "asset_class": "fx",
+      "quote_currency": "USD",
+      "price_unit": "quote_currency_per_base_unit",
+      "related_instruments": ["DXY","US2Y"],
+      "fundamental_relationships": ["treasury_yields","commercial_positioning"],
+      "provider_symbols": [
+        {"provider":"cftc_tff","symbol":"BRITISH POUND - CHICAGO MERCANTILE EXCHANGE","purpose":"positioning_proxy","access":"configured","source":"src/02_DataFeeds.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"OANDA_GBPUSD, 60(2)","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "GBPJPY",
+      "display_symbol": "GBPJPY",
+      "name": "Sterling / Yen",
+      "asset_class": "fx-cross",
+      "quote_currency": "JPY",
+      "price_unit": "quote_currency_per_base_unit",
+      "related_instruments": [],
+      "fundamental_relationships": [],
+      "provider_symbols": [
+        {"provider":"research_library","symbol":"OANDA_GBPJPY, 60(2)","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "EURJPY",
+      "display_symbol": "EURJPY",
+      "name": "Euro / Yen",
+      "asset_class": "fx-cross",
+      "quote_currency": "JPY",
+      "price_unit": "quote_currency_per_base_unit",
+      "related_instruments": [],
+      "fundamental_relationships": [],
+      "provider_symbols": [
+        {"provider":"research_library","symbol":"OANDA_EURJPY","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "USDJPY",
+      "display_symbol": "USDJPY",
+      "name": "US Dollar / Yen",
+      "asset_class": "fx",
+      "quote_currency": "JPY",
+      "price_unit": "quote_currency_per_base_unit",
+      "related_instruments": ["DXY","US2Y"],
+      "fundamental_relationships": ["treasury_yields","commercial_positioning"],
+      "provider_symbols": [
+        {"provider":"cftc_tff","symbol":"JAPANESE YEN - CHICAGO MERCANTILE EXCHANGE","purpose":"positioning_proxy","access":"configured","source":"src/02_DataFeeds.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8","notes":"JPY futures proxy; quote convention differs from USDJPY."},
+        {"provider":"research_library","symbol":"FX_USDJPY","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "USDDKK",
+      "display_symbol": "USDDKK",
+      "name": "US Dollar / Danish Krone",
+      "asset_class": "fx",
+      "quote_currency": "DKK",
+      "price_unit": "quote_currency_per_base_unit",
+      "related_instruments": [],
+      "fundamental_relationships": [],
+      "provider_symbols": [
+        {"provider":"research_library","symbol":"OANDA_USDDKK, 60(2)","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "US2Y",
+      "display_symbol": "US2Y",
+      "name": "US 2Y Yield",
+      "asset_class": "rate",
+      "quote_currency": null,
+      "price_unit": "percent_yield",
+      "related_instruments": ["DXY","USDJPY","EURUSD","GBPUSD"],
+      "fundamental_relationships": ["treasury_yields"],
+      "provider_symbols": [
+        {"provider":"fred","symbol":"DGS2","purpose":"reference_yield","access":"configured","source":"src/00_Config.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"TVC_US02Y, 60(1)","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "US5Y",
+      "display_symbol": "US5Y",
+      "name": "US 5Y Yield",
+      "asset_class": "rate",
+      "quote_currency": null,
+      "price_unit": "percent_yield",
+      "related_instruments": ["SPX500","NAS100"],
+      "fundamental_relationships": ["treasury_yields"],
+      "provider_symbols": [
+        {"provider":"fred","symbol":"DGS5","purpose":"reference_yield","access":"configured","source":"src/00_Config.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"TVC_US05Y, 60(1)","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "US10Y",
+      "display_symbol": "US10Y",
+      "name": "US 10Y Yield",
+      "asset_class": "rate",
+      "quote_currency": null,
+      "price_unit": "percent_yield",
+      "related_instruments": ["GOLD","XAGUSD","SPX500","NAS100"],
+      "fundamental_relationships": ["treasury_yields"],
+      "provider_symbols": [
+        {"provider":"fred","symbol":"DGS10","purpose":"reference_yield","access":"configured","source":"src/00_Config.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"TVC_US10Y, 60(1)","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    },
+    {
+      "id": "US30Y",
+      "display_symbol": "US30Y",
+      "name": "US 30Y Yield",
+      "asset_class": "rate",
+      "quote_currency": null,
+      "price_unit": "percent_yield",
+      "related_instruments": ["SPX500","US30"],
+      "fundamental_relationships": ["treasury_yields"],
+      "provider_symbols": [
+        {"provider":"fred","symbol":"DGS30","purpose":"reference_yield","access":"configured","source":"src/00_Config.gs","source_revision":"93308c026093ee2da8d6f6c113943ff24798b9d8"},
+        {"provider":"research_library","symbol":"TVC_US30Y","purpose":"historical_research","access":"historical_only","source":"data/research/harmonexus_research_library.normalized.json"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,368 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harmonexus instrument intelligence v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "instrument",
+    "generated_at",
+    "source_mode",
+    "runtime_id",
+    "evidence"
+  ],
+  "properties": {
+    "schema": {
+      "const": "harmonexus.instrument-intelligence.v1"
+    },
+    "instrument": {
+      "type": "object",
+      "required": [
+        "id",
+        "display_symbol",
+        "name",
+        "asset_class"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "display_symbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "asset_class": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      }
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source_mode": {
+      "enum": [
+        "live",
+        "demo",
+        "archive",
+        "fixture"
+      ]
+    },
+    "runtime_id": {
+      "$ref": "#/$defs/textOrNull"
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "price_observation",
+        "session_convention",
+        "direction",
+        "directional_score",
+        "confidence",
+        "regime",
+        "regime_age",
+        "primary_drivers",
+        "material_contradictions",
+        "material_changes",
+        "executive_assessment",
+        "fundamental_relationships",
+        "intermarket_relationships",
+        "positioning",
+        "range_intelligence",
+        "extreme_intelligence",
+        "session_intelligence",
+        "auction_intelligence",
+        "trend_preservation",
+        "historical_analogs",
+        "seasonality",
+        "relevant_calendar_events",
+        "thesis_evolution",
+        "data_freshness",
+        "research_qualification",
+        "operational_validation"
+      ],
+      "properties": {
+        "price_observation": {
+          "$ref": "#/$defs/evidence"
+        },
+        "session_convention": {
+          "$ref": "#/$defs/evidence"
+        },
+        "direction": {
+          "$ref": "#/$defs/evidence"
+        },
+        "directional_score": {
+          "$ref": "#/$defs/evidence"
+        },
+        "confidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "regime": {
+          "$ref": "#/$defs/evidence"
+        },
+        "regime_age": {
+          "$ref": "#/$defs/evidence"
+        },
+        "primary_drivers": {
+          "$ref": "#/$defs/evidence"
+        },
+        "material_contradictions": {
+          "$ref": "#/$defs/evidence"
+        },
+        "material_changes": {
+          "$ref": "#/$defs/evidence"
+        },
+        "executive_assessment": {
+          "$ref": "#/$defs/evidence"
+        },
+        "fundamental_relationships": {
+          "$ref": "#/$defs/evidence"
+        },
+        "intermarket_relationships": {
+          "$ref": "#/$defs/evidence"
+        },
+        "positioning": {
+          "$ref": "#/$defs/evidence"
+        },
+        "range_intelligence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "extreme_intelligence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "session_intelligence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "auction_intelligence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "trend_preservation": {
+          "$ref": "#/$defs/evidence"
+        },
+        "historical_analogs": {
+          "$ref": "#/$defs/evidence"
+        },
+        "seasonality": {
+          "$ref": "#/$defs/evidence"
+        },
+        "relevant_calendar_events": {
+          "$ref": "#/$defs/evidence"
+        },
+        "thesis_evolution": {
+          "$ref": "#/$defs/evidence"
+        },
+        "data_freshness": {
+          "$ref": "#/$defs/evidence"
+        },
+        "research_qualification": {
+          "$ref": "#/$defs/evidence"
+        },
+        "operational_validation": {
+          "$ref": "#/$defs/evidence"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"source_mode": {"enum": ["demo", "archive", "fixture"]}}},
+      "then": {
+        "properties": {
+          "evidence": {
+            "patternProperties": {
+              ".+": {"properties": {"status": {"not": {"enum": ["observed", "validated_operational"]}}}}
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "textOrNull": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "timestampOrNull": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "artifact",
+        "reference"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "artifact": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "reference": {
+          "$ref": "#/$defs/textOrNull"
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "value",
+        "observed_at",
+        "published_at",
+        "provenance",
+        "reason"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "observed",
+            "historical_descriptive",
+            "modeled",
+            "validated_operational",
+            "stale",
+            "unsupported",
+            "unavailable"
+          ]
+        },
+        "value": {},
+        "observed_at": {
+          "$ref": "#/$defs/timestampOrNull"
+        },
+        "published_at": {
+          "$ref": "#/$defs/timestampOrNull"
+        },
+        "provenance": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/provenance"
+          }
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 480
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "unsupported",
+                  "unavailable"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "null"
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "stale"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "observed",
+                  "historical_descriptive",
+                  "modeled",
+                  "validated_operational"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "not": {
+                  "type": "null"
+                }
+              },
+              "provenance": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {"properties": {"status": {"const": "observed"}}},
+          "then": {"properties": {"observed_at": {"type": "string"}}}
+        },
+        {
+          "if": {"properties": {"status": {"const": "validated_operational"}}},
+          "then": {
+            "anyOf": [
+              {"properties": {"observed_at": {"type": "string"}}},
+              {"properties": {"published_at": {"type": "string"}}}
+            ]
+          }
+        },
+        {
+          "if": {"properties": {"status": {"const": "stale"}, "value": {"not": {"type": "null"}}}},
+          "then": {
+            "properties": {"provenance": {"minItems": 1}},
+            "anyOf": [
+              {"properties": {"observed_at": {"type": "string"}}},
+              {"properties": {"published_at": {"type": "string"}}}
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
