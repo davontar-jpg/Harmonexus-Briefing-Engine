@@ -23,6 +23,7 @@ NAV_KEY = "hbe_active_view"
 INSTRUMENT_KEY = "hbe_active_instrument"
 RECENT_KEY = "hbe_recent_instruments"
 FAVORITE_KEY = "hbe_favorite_instruments"
+PRIORITY_KEY = "hbe_session_priorities"
 
 
 def parse_route(params: Mapping) -> tuple[str, str, bool]:
@@ -54,6 +55,13 @@ def find_instruments(query: str) -> tuple[str, ...]:
 
 def note_recent(current: tuple[str, ...], instrument: str) -> tuple[str, ...]:
     return (instrument, *[key for key in current if key != instrument])[:5]
+
+
+def owner_priorities(additions=()) -> tuple[str, ...]:
+    """Silver is permanent; other preferences affect discovery only."""
+    registry = load_registry()
+    symbols = (key for key in additions if isinstance(key, str) and key in registry and key != FLAGSHIP)
+    return (FLAGSHIP, *tuple(dict.fromkeys(symbols))[:6])
 
 
 def reading_label(item) -> str:

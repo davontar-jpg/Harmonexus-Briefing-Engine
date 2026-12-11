@@ -68,7 +68,8 @@ def read_live_frames(spreadsheet_id: str, service_account: dict) -> dict:
     import gspread
 
     client = gspread.service_account_from_dict(service_account)
-    frames = read_sheet_frames(client.open_by_key(spreadsheet_id))
+    frames = read_sheet_frames(client.open_by_key(spreadsheet_id), include_titles=_TRACKED_FRAMES,
+                               relationship_clock=True)
     return {key: frames[key] for key in _TRACKED_FRAMES if key in frames}
 
 
@@ -149,7 +150,8 @@ def acquire_source(fixture: str | None = None, *, now: datetime | None = None) -
                 runtime = decode_hel035(runtime_frame.to_dict(orient="records")) if runtime_frame is not None else None
             except RuntimeContractError:
                 runtime = None
-            workspace_frames = {name: frames[name] for name in ("FRED_Raw", "CFTC_Raw", "Relationship_Cache", "Structure")
+            workspace_frames = {name: frames[name] for name in
+                                ("Instrument_Scores", "FRED_Raw", "CFTC_Raw", "Relationship_Cache", "Structure")
                                 if name in frames}
             return TerminalSource(snapshot, "ready", history=frames.get("Score_History"),
                                   runtime=runtime, workspace_frames=workspace_frames)

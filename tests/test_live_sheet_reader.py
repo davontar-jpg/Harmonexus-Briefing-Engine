@@ -62,3 +62,26 @@ def test_score_timestamp_keeps_local_wall_time_and_normalizes_to_utc():
     result = read_sheet_frames(workbook)
     assert result["Instrument_Scores"].iloc[0].tolist() == ["2026-11-04T17:17:46.843000+00:00", "DXY", "4.4"]
     assert result["Score_History"].equals(result["Instrument_Scores"])
+
+
+def test_opt_in_v6_reads_only_allowed_tabs_and_restores_relationship_clock():
+    workbook = FakeWorkbook()
+    workbook.titles = ["Instrument_Scores", "Notification_Log", "Relationship_Cache", "Private Unrelated"]
+
+    def batch(ranges, *, params):
+        if params["valueRenderOption"] == "FORMATTED_VALUE":
+            assert ranges == ["'Instrument_Scores'"]
+            return {"valueRanges": [{"values": [["As Of", "Instrument"], ["11/4/2026", "DXY"]]}]}
+        assert ranges == ["'Instrument_Scores'!A1:B2", "'Relationship_Cache'!A1:E"]
+        return {"valueRanges": [
+            {"values": [["As Of", "Instrument"], [46330.38734771991, "DXY"]]},
+            {"values": [["Timestamp", "Macro Consensus Score", "Macro Confidence", "Lead-Lag Confidence", "Payload JSON"],
+                        [46330.38734771991, 80, "High", "Moderate", '{"leadLag":{}}']]},
+        ]}
+
+    workbook.values_batch_get = batch
+    result = read_sheet_frames(workbook, include_titles=("Instrument_Scores", "Relationship_Cache"),
+                               relationship_clock=True)
+    assert list(result) == ["Instrument_Scores", "Relationship_Cache"]
+    assert result["Relationship_Cache"].iloc[0]["Timestamp"] == result["Instrument_Scores"].iloc[0]["As Of"]
+    assert result["Relationship_Cache"].iloc[0]["Payload JSON"] == '{"leadLag":{}}'

@@ -14,10 +14,6 @@ from .projections import Consumer, project
 
 Snapshot = Mapping[str, InstrumentIntelligence]
 _DIRECTIONS = {"Bullish": "bullish", "Bearish": "bearish", "Neutral": "neutral"}
-_ASSET_CLASSES = {
-    "metal": "Metals", "equity": "Equity indices", "fx-index": "Currency index",
-    "fx": "FX majors", "fx-cross": "FX crosses", "rate": "Rates",
-}
 _STATES = {
     "observed": ("Observed", "observed"),
     "validated_operational": ("Validated scope", "observed"),
@@ -128,56 +124,9 @@ def _table(name: str, headers: Sequence[str], rows: Iterable[Sequence[str]]) -> 
     )
 
 
-class ReviewRow(NamedTuple):
-    name: str
-    direction: object
-    bias: float | None
-    confidence: object
-    regime: object
-    status: str
-    time: object
-
-
-def _review(item: InstrumentIntelligence, consumer: Consumer) -> ReviewRow:
-    evidence = project(item, consumer)["evidence"]
-    score = evidence["directional_score"]
-    return ReviewRow(
-        str(item.instrument["display_symbol"]), _value(evidence["direction"]),
-        _number(_mapping(_value(score)).get("signed_calibrated"), -10, 10),
-        _value(evidence["confidence"]), _value(evidence["regime"]), score["status"], score["published_at"],
-    )
-
-
 def _instrument_value(item: InstrumentIntelligence) -> str:
     identity = item.instrument
     return f'<strong>{_text(identity["display_symbol"])}</strong> · {_text(identity["name"])}'
-
-
-def render_command_center(snapshot: Snapshot) -> None:
-    _intro("MARKET COVERAGE", "Global Command Center",
-           "Read across the tracked universe. Score publication and verified price observation are separate.")
-    if not snapshot:
-        _empty("No universe snapshot", "Return when a registry-backed snapshot is available.")
-        return
-
-    rows = {key: _review(item, Consumer.GLOBAL_COMMAND_CENTER) for key, item in snapshot.items()}
-    current = sum(row.bias is not None for row in rows.values())
-    stale = sum(row.status == "stale" for row in rows.values())
-    observed = sum(item.evidence["price_observation"].status.value == "observed" for item in snapshot.values())
-    st.html(
-        '<div class="hbe-readings" aria-label="Universe evidence summary">'
-        + "".join(
-            f'<div class="hbe-reading"><span>{label}</span><strong class="hbe-numeric">{count}</strong></div>'
-            for label, count in (("Tracked instruments", len(rows)), ("Current score readings", current),
-                                 ("Stale scores", stale), ("Verified current prices", observed))
-        ) + "</div>"
-    )
-    _table("Universe readings", ("Instrument", "Asset class", "Direction", "Calibrated bias", "Confidence",
-                                "Evidence", "Score published"),
-           ((_instrument_value(snapshot[key]), _text(_ASSET_CLASSES.get(snapshot[key].instrument["asset_class"], "Other")),
-             _direction(row.direction, status=row.status), _number_text(row.bias, signed=True, suffix="/10"),
-             _percent(row.confidence), _state(row.status), _text(_date(row.time))) for key, row in rows.items()))
-    st.caption("Registry order, not a ranking. Confidence is the published model confidence, not a trade instruction.")
 
 
 def _radar_flags(item: InstrumentIntelligence) -> tuple[str, ...]:
@@ -192,52 +141,8 @@ def _radar_flags(item: InstrumentIntelligence) -> tuple[str, ...]:
     return tuple(out)
 
 
-def render_opportunity_radar(snapshot: Snapshot) -> None:
-    _intro("EVIDENCE REVIEW", "Opportunity Radar",
-           "Surfaces published changes, contradictions and validated context. It does not rank or generate trade signals.")
-    selected = [(item, flags) for item in snapshot.values() if (flags := _radar_flags(item))]
-    if not selected:
-        _empty("No qualified observations in the current snapshot",
-               "Missing or stale records do not indicate the absence of changes. Check the directory or the source-health summary.")
-        return
-    _table("Conditions warranting review", ("Instrument", "Review conditions", "Direction", "Confidence",
-                                           "Composite strength change"),
-           ((_instrument_value(item), _text(" · ".join(flags)),
-             _direction((row := _review(item, Consumer.OPPORTUNITY_RADAR)).direction, status=row.status),
-             _percent(row.confidence),
-             _number_text(_number(_mapping(item.evidence["material_changes"].value)
-                                  .get("calibrated_strength_delta"), -9, 9)
-                          if "Material change" in flags else None, signed=True))
-            for item, flags in selected))
-    st.caption("A contradiction is a reason to inspect the evidence, not an instruction to take risk.")
-
-
 def _remember(widget_key: str, preference_key: str) -> None:
     st.session_state[preference_key] = st.session_state[widget_key]
-
-
-def render_comparative_intelligence(snapshot: Snapshot, *, active_id: str | None = None) -> None:
-    _intro("SIDE-BY-SIDE REVIEW", "Comparative Intelligence",
-           "Compare qualified readings without mixing publication clocks, units, or source status.")
-    options = list(snapshot)
-    if not options:
-        _empty("No instruments to compare", "This surface requires a registry-backed snapshot.")
-        return
-    widget, saved = "v6_comparison_control", "v6_comparison_preference"
-    seed = list(dict.fromkeys(key for key in ("XAGUSD", active_id, "GOLD") if key in snapshot))[:2]
-    valid = [key for key in st.session_state.get(saved, seed or options[:2]) if key in snapshot][:4]
-    selected = st.multiselect("Instruments to compare", options, default=valid, max_selections=4,
-                              key=widget, on_change=_remember, args=(widget, saved))
-    if not selected:
-        _empty("Choose instruments to compare", "Select up to four symbols above.")
-        return
-    _table("Comparable published readings", ("Instrument", "Direction", "Regime", "Calibrated bias", "Confidence",
-                                            "Score published", "Evidence"),
-           ((_instrument_value(snapshot[key]),
-             _direction((row := _review(snapshot[key], Consumer.GLOBAL_COMMAND_CENTER)).direction, status=row.status),
-             _text(row.regime or "Unavailable"), _number_text(row.bias, signed=True, suffix="/10"),
-             _percent(row.confidence), _text(_date(row.time)), _state(row.status)) for key in selected))
-    st.caption("No composite comparison is calculated here. Each number keeps its published instrument scope.")
 
 
 class HistoryPoint(NamedTuple):
@@ -344,14 +249,19 @@ def render_research_observatory(snapshot: Snapshot) -> None:
 
 
 def render_destination(destination: str, snapshot: Snapshot, *, history=None, active_id: str | None = None,
-                       runtime=None, frames=None) -> None:
+                       runtime=None, frames=None, priorities=(), on_open=None, pair_studies=()) -> None:
     """Dispatch a named shell destination; Instrument Intelligence has its own renderer."""
     if destination == "Global Command Center":
-        render_command_center(snapshot)
+        from .discovery_command import render_global_command
+        render_global_command(snapshot, runtime=runtime, frames=frames, priorities=priorities, open_instrument=on_open)
     elif destination == "Opportunity Radar":
-        render_opportunity_radar(snapshot)
+        from .discovery_radar import render_opportunity_radar as render_discovery_radar
+        render_discovery_radar(snapshot, history=history, runtime=runtime, frames=frames,
+                               priorities=priorities, on_open=on_open)
     elif destination == "Comparative Intelligence":
-        render_comparative_intelligence(snapshot, active_id=active_id)
+        from .discovery_compare import render_comparative_intelligence as render_discovery_compare
+        render_discovery_compare(snapshot, active_id=active_id, on_open=on_open, pair_studies=pair_studies,
+                                 frames=frames, runtime=runtime)
     elif destination == "Intelligence Archive":
         render_intelligence_archive(snapshot, history=history, active_id=active_id)
     elif destination == "Research & Data Observatory":

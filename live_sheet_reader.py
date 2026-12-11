@@ -42,13 +42,17 @@ def _score_timestamp(value, timezone: str):
     return "" if pd.isna(localized) else localized.tz_convert("UTC").isoformat()
 
 
-def read_sheet_frames(workbook) -> dict[str, pd.DataFrame]:
+def read_sheet_frames(workbook, *, include_titles=None, relationship_clock=False) -> dict[str, pd.DataFrame]:
     """Read the same formatted cells while staying within the Sheets read quota."""
     metadata = workbook.fetch_sheet_metadata(params={"fields": "properties.timeZone,sheets.properties.title"})
     titles = [sheet["properties"]["title"] for sheet in metadata["sheets"]]
+    if include_titles is not None:
+        allowed = frozenset(include_titles)
+        titles = [title for title in titles if title in allowed]
+    formatted = [title for title in titles if title != "Relationship_Cache" or not relationship_clock]
     result = {}
-    for start in range(0, len(titles), _BATCH_SIZE):
-        group = titles[start : start + _BATCH_SIZE]
+    for start in range(0, len(formatted), _BATCH_SIZE):
+        group = formatted[start : start + _BATCH_SIZE]
         # Quote whole-sheet A1 ranges, even if a title matches a named range.
         values = _batch(
             workbook, [_a1_sheet(title) for title in group],
@@ -63,10 +67,14 @@ def read_sheet_frames(workbook) -> dict[str, pd.DataFrame]:
         if title in result and not result[title].empty
         and result[title].columns[:2].tolist() == ["As Of", "Instrument"]
     ]
-    if score_sheets:
+    if score_sheets or (relationship_clock and "Relationship_Cache" in titles):
         timezone = metadata["properties"]["timeZone"]
+        ranges = [f"{_a1_sheet(title)}!A1:B{len(result[title]) + 1}" for title in score_sheets]
+        raw_relationship = relationship_clock and "Relationship_Cache" in titles
+        if raw_relationship:
+            ranges.append(f"{_a1_sheet('Relationship_Cache')}!A1:E")
         times = _batch(
-            workbook, [f"{_a1_sheet(title)}!A1:B{len(result[title]) + 1}" for title in score_sheets],
+            workbook, ranges,
             {"majorDimension": "ROWS", "valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "SERIAL_NUMBER"},
         )
         for title, item in zip(score_sheets, times):
@@ -76,4 +84,9 @@ def read_sheet_frames(workbook) -> dict[str, pd.DataFrame]:
                     or [str(row[1]) if len(row) > 1 else "" for row in rows[1:]] != frame["Instrument"].tolist()):
                 raise ValueError("Google Sheets score timestamp rows changed during read.")
             frame["As Of"] = [_score_timestamp(row[0], timezone) if row else "" for row in rows[1:]]
-    return result
+        if raw_relationship:
+            relationship = _frame(times[-1].get("values", []))
+            if not relationship.empty and relationship.columns[:1].tolist() == ["Timestamp"]:
+                relationship["Timestamp"] = relationship["Timestamp"].map(lambda value: _score_timestamp(value, timezone))
+            result["Relationship_Cache"] = relationship
+    return {title: result[title] for title in titles}

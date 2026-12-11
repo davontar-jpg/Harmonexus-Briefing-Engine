@@ -9,8 +9,8 @@ import streamlit as st
 from hbe_v6.registry import load_registry
 from hbe_v6.terminal_instrument import render_instrument
 from hbe_v6.terminal_navigation import (
-    DESTINATIONS, FAVORITE_KEY, FLAGSHIP, GROUPS, INSTRUMENT_KEY, NAV_KEY, RECENT_KEY,
-    find_instruments, note_recent, parse_route, reading_label,
+    DESTINATIONS, FAVORITE_KEY, FLAGSHIP, GROUPS, INSTRUMENT_KEY, NAV_KEY, PRIORITY_KEY, RECENT_KEY,
+    find_instruments, note_recent, owner_priorities, parse_route, reading_label,
 )
 from hbe_v6.terminal_source import SOURCE_REFRESH_SECONDS, acquire_source, requested_fixture, workspace_refresh_due
 from hbe_v6.terminal_views import render_destination
@@ -155,6 +155,10 @@ def _sidebar(snapshot):
             st.html('<h2 class="hbe-directory-heading">Instrument directory</h2>')
             st.caption("FLAGSHIP · SILVER")
             _instrument_button(FLAGSHIP, snapshot, "flagship")
+            with st.expander("Owner priorities"):
+                st.multiselect("Temporary priority instruments", [key for key in registry if key != FLAGSHIP],
+                               key=PRIORITY_KEY, max_selections=6)
+                st.caption("Silver remains pinned. These session preferences do not change the model.")
             favorites = st.session_state[FAVORITE_KEY]
             with st.expander(f"Favorites · {len(favorites)}", expanded=bool(favorites)):
                 if not favorites:
@@ -235,9 +239,11 @@ def main():
                       key="hbe_toggle_favorite", on_click=_toggle_favorite)
         else:
             render_destination(DESTINATIONS[route], source.instruments, history=source.history, active_id=symbol,
-                               runtime=source.runtime, frames=source.workspace_frames)
+                               runtime=source.runtime, frames=source.workspace_frames,
+                               priorities=owner_priorities(st.session_state.get(PRIORITY_KEY, ())),
+                               on_open=_open_instrument)
         st.html('<p class="hbe-terminal-end"><a href="#hbe-terminal-top">Back to workspace header</a></p>')
-    if route == "instrument" and not source.fixture and source.connection != "not_configured":
+    if route in ("instrument", "command", "radar", "compare") and not source.fixture and source.connection != "not_configured":
         _refresh_open_workspace()
 
 

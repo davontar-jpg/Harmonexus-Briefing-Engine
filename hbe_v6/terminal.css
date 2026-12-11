@@ -326,6 +326,11 @@
   line-height: 1.2;
 }
 :is(.hbe-panel,.hx-section) :is(p,ol,ul,dl):last-child { margin-bottom: 0; }
+.hbe-discovery-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 0 var(--hbe-space-6);
+}
 .hx-section > header { margin-bottom: var(--hbe-space-3); }
 .hx-section .hx-section-title { display: inline; margin-inline-end: var(--hbe-space-2); }
 .hx-thesis-grid,.hx-references {
