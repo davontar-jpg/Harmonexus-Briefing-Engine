@@ -1,0 +1,192 @@
+"""Opt-in V6 application shell. Production Streamlit still starts at app.py."""
+from html import escape
+
+import streamlit as st
+
+from hbe_v6.registry import load_registry
+from hbe_v6.terminal_instrument import render_instrument
+from hbe_v6.terminal_navigation import (
+    DESTINATIONS, FAVORITE_KEY, FLAGSHIP, GROUPS, INSTRUMENT_KEY, NAV_KEY, RECENT_KEY,
+    find_instruments, note_recent, parse_route, reading_label,
+)
+from hbe_v6.terminal_source import acquire_source, requested_fixture
+from hbe_v6.terminal_views import render_destination
+from hbe_v6.terminal_visual import apply_terminal_visuals
+
+st.set_page_config(page_title="Harmonexus | Intelligence Terminal", layout="wide", initial_sidebar_state="auto")
+_SEARCH_KEY = "hbe_instrument_search"
+_SEARCH_SELECTED = "hbe_search_selected"
+
+
+def _sync_url():
+    values = {"view": st.session_state[NAV_KEY], "instrument": st.session_state[INSTRUMENT_KEY]}
+    if all(st.query_params.get(key) == value for key, value in values.items()):
+        return
+    params = {key: st.query_params.get_all(key) for key in st.query_params if key not in values}
+    st.query_params.from_dict({**params, **values})
+
+
+def _remember_active():
+    if st.session_state[NAV_KEY] == "instrument":
+        state = st.session_state
+        state[RECENT_KEY] = note_recent(state[RECENT_KEY], state[INSTRUMENT_KEY])
+
+
+def _switch_destination():
+    _remember_active()
+    _sync_url()
+
+
+def _open_instrument(symbol, from_search=False):
+    st.session_state[INSTRUMENT_KEY] = symbol
+    st.session_state[NAV_KEY] = "instrument"
+    if from_search:
+        st.session_state[_SEARCH_KEY] = ""
+        st.session_state[_SEARCH_SELECTED] = True
+    _remember_active()
+    _sync_url()
+
+
+def _toggle_favorite():
+    symbol = st.session_state[INSTRUMENT_KEY]
+    favorites = st.session_state[FAVORITE_KEY]
+    st.session_state[FAVORITE_KEY] = (
+        tuple(key for key in favorites if key != symbol) if symbol in favorites else (*favorites, symbol)
+    )
+
+
+def _initialize_navigation():
+    view, symbol, invalid = parse_route(st.query_params)
+    if NAV_KEY not in st.session_state:
+        st.session_state[NAV_KEY] = view
+        st.session_state[INSTRUMENT_KEY] = symbol
+        st.session_state[RECENT_KEY] = ()
+        st.session_state[FAVORITE_KEY] = ()
+        _remember_active()
+    return invalid
+
+
+def _instrument_button(symbol, snapshot, scope):
+    name = load_registry()[symbol].name
+    reading = reading_label(snapshot[symbol])
+    selected = st.session_state[NAV_KEY] == "instrument" and st.session_state[INSTRUMENT_KEY] == symbol
+    label = f"{symbol} · {reading}"
+    if scope == "search":
+        label = f"{symbol} · {name} · {reading}"
+    return st.button(
+        label, key=f"hbe_instrument_{scope}_{symbol}", type="primary" if selected else "secondary",
+        help=f"{name}. {reading}{'. Currently selected.' if selected else '.'}",
+        width="stretch", on_click=_open_instrument, args=(symbol, scope == "search"),
+    )
+
+
+@st.fragment
+def _quick_search(snapshot):
+    if st.session_state.pop(_SEARCH_SELECTED, False):
+        # The search widget reruns independently. A selected instrument must
+        # also refresh the primary workspace and directory, not only the search.
+        st.rerun()
+    query = st.text_input("Find an instrument", key=_SEARCH_KEY, placeholder="Symbol or instrument name",
+                          max_chars=80)
+    if not query.strip():
+        return
+    matches = find_instruments(query)
+    if not matches:
+        st.caption("No instruments match this search.")
+        return
+    st.caption(f"{len(matches)} {'match' if len(matches) == 1 else 'matches'} · select to open briefing")
+    for symbol in matches[:8]:
+        _instrument_button(symbol, snapshot, "search")
+    if len(matches) > 8:
+        st.caption("Showing the first eight matches. Refine the query to narrow the directory.")
+
+
+def _sidebar(snapshot):
+    registry = load_registry()
+    with st.sidebar:
+        st.html('<div class="hbe-nav-identity"><span class="hbe-eyebrow">Harmonexus</span>'
+                '<strong>Terminal directory</strong></div>')
+        with st.container(key="hbe_terminal_nav"):
+            st.radio("Workspaces", tuple(DESTINATIONS), format_func=DESTINATIONS.__getitem__,
+                     key=NAV_KEY, on_change=_switch_destination)
+        with st.container(key="hbe_terminal_directory"):
+            st.html('<h2 class="hbe-directory-heading">Instrument directory</h2>')
+            st.caption("FLAGSHIP · SILVER")
+            _instrument_button(FLAGSHIP, snapshot, "flagship")
+            favorites = st.session_state[FAVORITE_KEY]
+            with st.expander(f"Favorites · {len(favorites)}", expanded=bool(favorites)):
+                if not favorites:
+                    st.caption("Add an instrument from its briefing to keep it here for this session.")
+                for symbol in favorites:
+                    _instrument_button(symbol, snapshot, "favorites")
+            recents = tuple(key for key in st.session_state[RECENT_KEY] if key not in favorites and key != FLAGSHIP)
+            with st.expander(f"Recently viewed · {len(recents)}"):
+                if not recents:
+                    st.caption("Open an instrument to add it to your recent list.")
+                for symbol in recents:
+                    _instrument_button(symbol, snapshot, "recents")
+            for group, members in GROUPS.items():
+                symbols = [key for key, item in registry.items() if item.asset_class in members and key != FLAGSHIP]
+                with st.expander(f"{group} · {len(symbols)}"):
+                    for symbol in symbols:
+                        _instrument_button(symbol, snapshot, "directory")
+            st.html('<p class="hbe-directory-note">Decision support / No execution</p>')
+
+
+def _header(source, route):
+    label, state = source.health
+    stamp = source.latest_publication
+    timestamp = stamp.strftime("Published %d %b %Y · %H:%M UTC") if stamp else "Not published"
+    publication = (f'<time datetime="{stamp.isoformat()}">{escape(timestamp)}</time>' if stamp
+                   else escape(timestamp))
+    mode = "LOCAL PREVIEW · SYNTHETIC" if source.fixture else "READ-ONLY TERMINAL"
+    with st.container(key="hbe_terminal_header"):
+        st.html(
+            '<header class="hbe-masthead" id="hbe-terminal-top" aria-label="Terminal command bar">'
+            '<div class="hbe-brand"><span class="hbe-mark" aria-hidden="true">H</span>'
+            '<div><span class="hbe-brand-name">Harmonexus</span>'
+            '<span class="hbe-brand-subtitle">Institutional Intelligence</span></div></div>'
+            '<div class="hbe-workspace"><span class="hbe-eyebrow">Active workspace</span>'
+            f'<strong>{escape(DESTINATIONS[route])}</strong></div>'
+            '<div class="hbe-header-meta">'
+            f'<span class="hbe-eyebrow">{escape(mode)}</span>'
+            f'<span class="hbe-numeric">{publication}</span>'
+            f'<span class="hbe-state hbe-state--{state}" role="status">{escape(label)}</span></div></header>'
+        )
+        with st.container(key="hbe_terminal_search"):
+            _quick_search(source.instruments)
+
+
+def main():
+    apply_terminal_visuals(st)
+    invalid_link = _initialize_navigation()
+    try:
+        fixture = requested_fixture()
+    except ValueError:
+        st.error("Unknown preview scenario. Use base, stale, failure, or empty.")
+        st.stop()
+    source = acquire_source(fixture)
+    route, symbol = st.session_state[NAV_KEY], st.session_state[INSTRUMENT_KEY]
+    _header(source, route)
+    _sidebar(source.instruments)
+    if invalid_link:
+        st.html('<p class="hbe-empty" role="status">Instrument link not recognized. '
+                'Use the directory to open a supported briefing.</p>')
+    if source.connection != "ready":
+        detail = ("The canonical workbook could not be read. Market readings are withheld; no sample values "
+                  "are substituted." if source.connection == "provider_failure" else
+                  "No authorized workbook connection is configured for this launch. No market values are shown.")
+        st.html(f'<p class="hbe-empty" role="status">{escape(detail)}</p>')
+    with st.container(key="hbe_terminal_body"):
+        if route == "instrument":
+            render_instrument(source.instruments[symbol])
+            favorite = symbol in st.session_state[FAVORITE_KEY]
+            st.button(f"{'Remove from' if favorite else 'Add to'} favorites · {symbol}",
+                      key="hbe_toggle_favorite", on_click=_toggle_favorite)
+        else:
+            render_destination(DESTINATIONS[route], source.instruments, history=source.history, active_id=symbol)
+        st.html('<p class="hbe-terminal-end"><a href="#hbe-terminal-top">Back to workspace header</a></p>')
+
+
+if __name__ == "__main__":
+    main()
