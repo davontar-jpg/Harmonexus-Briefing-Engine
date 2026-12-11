@@ -1,0 +1,64 @@
+{
+  "fixture_only": true,
+  "as_of": "2026-01-13T16:10:00Z",
+  "publication_time": "2026-01-13T16:09:00Z",
+  "complete_silver": {
+    "price_observation": ["modeled", {"price": 29.18, "unit": "USD/troy oz", "basis": "synthetic closed bar", "bar_interval_minutes": 5}],
+    "session_convention": ["modeled", {"basis": "synthetic UTC window", "broker_session_verified": false}],
+    "direction": ["modeled", "Bullish"],
+    "directional_score": ["modeled", {"signed_calibrated": 5.1, "normalized_directional": 3.4, "calibrated_strength": 5.1}],
+    "confidence": ["modeled", 63],
+    "regime": ["modeled", "Fragmented"],
+    "regime_age": ["modeled", 4],
+    "primary_drivers": ["modeled", [{"factor": "REAL10Y", "contribution": 0.21}]],
+    "material_contradictions": ["modeled", [{"factor": "OI", "contribution": -0.13}]],
+    "material_changes": ["modeled", {"material": true, "calibrated_strength_delta": 1.4}],
+    "executive_assessment": ["modeled", {"structure": "Transition", "confirmation": "Acceptance remains conditional."}],
+    "fundamental_relationships": ["modeled", [{"reference": "real_yields", "relationship": "inverse hypothesis"}]],
+    "intermarket_relationships": ["modeled", [{"instrument": "DXY", "relation": "partial_confirmation"}]],
+    "positioning": ["modeled", {"report_period": "2026-01-06", "classification": "commercial", "weekly_change": 190}],
+    "range_intelligence": ["modeled", {"daily": 0.47, "weekly": 1.18, "unit": "USD/troy oz"}],
+    "extreme_intelligence": ["modeled", {"daily": {"high": {"value": 29.44}, "low": {"value": 28.97}}}],
+    "session_intelligence": ["modeled", {"windows": [{"name": "New York", "state": "developing"}]}],
+    "auction_intelligence": ["modeled", {"phase": "transition", "liquidity": "inferred", "verified_order_book": false}],
+    "trend_preservation": ["historical_descriptive", {"sample_size": 60, "operationally_validated": false}],
+    "historical_analogs": ["historical_descriptive", {"sample_size": 9, "limit": "limited sample"}],
+    "seasonality": ["historical_descriptive", {"window": "January", "sample_size": 14}],
+    "relevant_calendar_events": ["modeled", [{"date": "2026-01-16", "label": "synthetic policy example"}]],
+    "thesis_evolution": ["modeled", {"previous": "Balance", "current": "Transition"}],
+    "data_freshness": ["modeled", {"score_published_at": "2026-01-13T16:09:00Z", "price_observed_at": "2026-01-13T16:05:00Z"}],
+    "research_qualification": ["historical_descriptive", {"status": "historical_only", "broker_point_verified": false}],
+    "operational_validation": ["modeled", {"scope": "synthetic example only", "verified_order_book": false, "execution_eligibility_established": false}]
+  },
+  "workbook_overlay": {
+    "score_rows": [
+      {"Instrument": "XAGUSD", "As Of": "2026-01-13T16:09:00Z", "Direction": "Bullish", "Strength": "5.1", "Directional Score": "3.4", "Confidence": "63", "Regime": "Fragmented", "Regime Age (Trading Days)": "4"},
+      {"Instrument": "GOLD", "As Of": "2026-01-13T16:09:00Z", "Direction": "Bearish", "Strength": "5.0", "Directional Score": "-2.9", "Confidence": "54"}
+    ],
+    "runtime": {
+      "runtime_id": "HEL-035:2026-01-13T16:09:00Z",
+      "runtime_version": "HEL-035.runtime.1.0.0",
+      "target_instrument": "XAGUSD",
+      "operational_intelligence": {
+        "schema": "harmonexus.operational-auction.v1",
+        "asOf": "2026-01-13T16:09:00Z",
+        "auction": {
+          "instrument": "XAGUSD", "state": "current_verified_observation", "provider": "biquote",
+          "environment": "live", "granularity": "5 minutes", "price": 29.18,
+          "observedAt": "2026-01-13T16:05:00Z", "windowBasis": "UTC calendar windows",
+          "daily": {"range": 0.47, "high": {"value": 29.44, "barAt": "2026-01-13T15:55:00Z"},
+                    "low": {"value": 28.97, "barAt": "2026-01-13T15:40:00Z"}},
+          "boundary": {"day": "2026-01-12", "high": 29.1, "low": 28.7},
+          "acceptance": "above"
+        }
+      }
+    },
+    "scenarios": {
+      "partial_existing_instrument": {"instrument": "GOLD", "score_status": "modeled", "price_status": "unsupported"},
+      "stale_market_observation": {"instrument": "XAGUSD", "auction_override": {"observedAt": "2026-01-13T15:35:00Z"}, "price_status": "stale"},
+      "unsupported_research": {"instrument": "EURUSD", "provider": "dukascopy", "symbol": "EURUSD", "purpose": "historical_research", "price_status": "unsupported", "trend_status": "unsupported"},
+      "provider_failure": {"instrument": "XAGUSD", "auction_override": {"state": "rate_limited", "price": 0}, "price_status": "unavailable"},
+      "missing_instrument": {"instrument": "COPPER", "price_status": "unsupported", "score_status": "unavailable"}
+    }
+  }
+}
