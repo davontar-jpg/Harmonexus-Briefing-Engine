@@ -1,0 +1,343 @@
+//@version=6
+indicator("Harmonexus | Silver Weekly Extreme Audit", shorttitle="WEI Silver", overlay=true)
+
+// On-chart, read-only research. No alerts, trades, synthetic series, exports or cross-feed stitching.
+// Keep native TradingView candle identity and use NY civil time only for the display/distributions.
+const string ET = "America/New_York"
+const string UTC = "Etc/UTC"
+const int MINUTE_MS = 60000
+const int WEEK_MS = 604800000
+const int HOURS = 168
+const int MAX_WEEKS = 650
+var array<string> DAYS = array.from("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
+var array<int> HORIZONS = array.from(4, 8, 13, 26, 52, 104, 156, 260, 0)
+
+string horizonText = input.string("52", "Detail horizon (elapsed weeks)", options=["4", "8", "13", "26", "52", "104", "156", "260", "All"])
+string tiePolicy = input.string("First", "Equal extreme occurrence", options=["First", "Last"])
+int auditOffset = input.int(0, "Inspect completed chart week: 0 = latest", minval=0, maxval=649)
+int minSessionMinutes = input.int(1320, "Minimum native session minutes (short-session gate)", minval=1, maxval=1440)
+int horizon = horizonText == "All" ? 0 : int(str.tonumber(horizonText))
+bool useLast = tiePolicy == "Last"
+int frame = timeframe.multiplier
+bool recognizedFrame = timeframe.isminutes and (frame == 1 or frame == 5 or frame == 15 or frame == 30 or frame == 60)
+bool spotIdentity = syminfo.ticker == "XAGUSD" and syminfo.type != "futures"
+bool supported = recognizedFrame and chart.is_standard and spotIdentity
+bool hasM30 = supported and frame <= 30
+bool hasM15 = supported and frame <= 15
+
+type WeekSample
+    int opens = na
+    int scheduledClose = na
+    int lastClose = na
+    int sessionOpen = na
+    int sessionClose = na
+    int providerDay = na
+    int sessions = 0
+    int bars = 0
+    float firstOpenPrice = na
+    float lastClosePrice = na
+    float top = na
+    float bottom = na
+    int hiFirst = na
+    int hiFirstClose = na
+    int hiFirstDay = na
+    int hiLast = na
+    int hiLastClose = na
+    int hiLastDay = na
+    int loFirst = na
+    int loFirstClose = na
+    int loFirstDay = na
+    int loLast = na
+    int loLastClose = na
+    int loLastDay = na
+    int highTies = 0
+    int lowTies = 0
+    bool intact = false
+    bool eligible = false
+    string quality = "Pending"
+    array<float> exposure = na
+
+newWeek(int opens, int closes, bool seenBoundary) =>
+    WeekSample.new(opens=opens, scheduledClose=closes, intact=seenBoundary, exposure=array.new<float>(HOURS, 0.0))
+
+addBar(WeekSample w, int ds, int de, int dd, int bs, int be, float op, float hi, float lo, float cl) =>
+    bool validPrices = not na(op) and not na(hi) and not na(lo) and not na(cl) and lo > 0 and lo <= math.min(op, cl) and hi >= math.max(op, cl)
+    // A native bar that straddles a labelled clock cell cannot establish the extreme in either cell.
+    int cellMs = frame * MINUTE_MS
+    bool sameCell = not na(be) and int(bs / cellMs) == int((be - 1) / cellMs)
+    bool validTimes = sameCell and not na(ds) and not na(de) and not na(dd) and bs >= ds and be <= de and be > bs and be - bs <= cellMs
+    if validPrices and validTimes
+        bool anotherSession = na(w.providerDay) or dd != w.providerDay
+        if anotherSession
+            if w.bars > 0 and (w.lastClose != w.sessionClose or dd <= w.providerDay)
+                w.intact := false
+            int venueDow = dayofweek(dd, UTC)
+            if bs != ds or venueDow < dayofweek.monday or venueDow > dayofweek.friday or de - ds < minSessionMinutes * MINUTE_MS
+                w.intact := false
+            w.sessionOpen := ds
+            w.sessionClose := de
+            w.providerDay := dd
+            w.sessions += 1
+        else if bs != w.lastClose or ds != w.sessionOpen or de != w.sessionClose
+            w.intact := false
+        if w.bars == 0
+            w.firstOpenPrice := op
+            if bs != w.opens
+                w.intact := false
+        if na(w.top) or hi > w.top
+            w.top := hi
+            w.hiFirst := bs
+            w.hiFirstClose := be
+            w.hiFirstDay := dd
+            w.hiLast := bs
+            w.hiLastClose := be
+            w.hiLastDay := dd
+            w.highTies := 1
+        else if hi == w.top
+            w.hiLast := bs
+            w.hiLastClose := be
+            w.hiLastDay := dd
+            w.highTies += 1
+        if na(w.bottom) or lo < w.bottom
+            w.bottom := lo
+            w.loFirst := bs
+            w.loFirstClose := be
+            w.loFirstDay := dd
+            w.loLast := bs
+            w.loLastClose := be
+            w.loLastDay := dd
+            w.lowTies := 1
+        else if lo == w.bottom
+            w.loLast := bs
+            w.loLastClose := be
+            w.loLastDay := dd
+            w.lowTies += 1
+        w.lastClose := be
+        w.lastClosePrice := cl
+        w.bars += 1
+        int hourCell = (dayofweek(bs, ET) - 1) * 24 + hour(bs, ET)
+        // Baseline is within-week observed candle minutes, indexed by candle-open hour, matching the labels.
+        float observedMinutes = (be - bs) / float(MINUTE_MS)
+        array.set(w.exposure, hourCell, array.get(w.exposure, hourCell) + observedMinutes)
+    else
+        w.intact := false
+
+nearTick(float a, float b) =>
+    not na(a) and not na(b) and math.abs(a - b) <= syminfo.mintick / 2
+
+finishWeek(WeekSample w, int pstart, int pend, float po, float ph, float pl, float pc) =>
+    bool boundaries = not na(pstart) and not na(pend) and w.opens == pstart and w.scheduledClose == pend and w.lastClose == pend and w.lastClose == w.sessionClose
+    bool prices = nearTick(w.firstOpenPrice, po) and nearTick(w.top, ph) and nearTick(w.bottom, pl) and nearTick(w.lastClosePrice, pc)
+    w.eligible := w.intact and w.sessions == 5 and boundaries and prices
+    w.quality := w.eligible ? "Qualified" : not w.intact ? "Partial or unresolved gap" : w.sessions != 5 ? "Nonregular / unverified" : not boundaries ? "Native boundary mismatch" : "Native weekly OHLC mismatch"
+
+// The completed HTF offset is mandatory; lookahead_on without [1] would leak historical values.
+[previousOpen, previousClose, previousO, previousH, previousL, previousC] = request.security(syminfo.tickerid, "1W", [time[1], time_close[1], open[1], high[1], low[1], close[1]], lookahead=barmerge.lookahead_on)
+int currentWeek = time("1W")
+int currentWeekClose = time_close("1W")
+int dailyOpen = time("1D")
+int dailyClose = time_close("1D")
+var WeekSample active = na
+var array<WeekSample> history = array.new<WeekSample>()
+var bool historyTruncated = false
+
+if supported and barstate.isconfirmed and not na(currentWeek) and not na(currentWeekClose)
+    if na(active)
+        active := newWeek(currentWeek, currentWeekClose, false)
+    else if currentWeek != active.opens
+        finishWeek(active, previousOpen, previousClose, previousO, previousH, previousL, previousC)
+        array.push(history, active)
+        if array.size(history) > MAX_WEEKS
+            array.shift(history)
+            historyTruncated := true
+        active := newWeek(currentWeek, currentWeekClose, true)
+    if currentWeekClose != active.scheduledClose
+        active.intact := false
+    addBar(active, dailyOpen, dailyClose, time_tradingday, time, time_close, open, high, low, close)
+
+countAt(array<int> counts, int idx) =>
+    idx < 0 ? 0 : array.get(counts, idx)
+
+dayName(int idx) =>
+    idx < 0 or idx >= 7 ? "—" : array.get(DAYS, idx)
+
+percentage(int k, int n) =>
+    n <= 0 ? "—" : str.tostring(k) + "/" + str.tostring(n) + " (" + str.tostring(100.0 * k / n, "0.0") + "%)"
+
+clockLabel(int minuteOfDay) =>
+    int mins = minuteOfDay % 1440
+    str.tostring(int(mins / 60), "00") + ":" + str.tostring(mins % 60, "00")
+
+rangeLabel(int idx, int width, int unitMinutes) =>
+    int units = int(1440 / unitMinutes)
+    idx < 0 ? "—" : dayName(int(idx / units)) + " " + clockLabel((idx % units) * unitMinutes) + "–" + clockLabel((idx % units + width) * unitMinutes)
+
+bestIndex(array<int> counts, int first, int last) =>
+    int answer = -1
+    int greatest = 0
+    for i = first to last
+        int value = array.get(counts, i)
+        if value > greatest
+            answer := i
+            greatest := value
+    answer
+
+leaders(array<int> counts, int best) =>
+    int matches = 0
+    if best >= 0
+        for k in counts
+            if k == array.get(counts, best)
+                matches += 1
+    matches
+
+weekdayLabel(array<int> counts, int best) =>
+    string result = ""
+    if best >= 0
+        for i = 0 to 6
+            if array.get(counts, i) == array.get(counts, best)
+                result += (str.length(result) == 0 ? "" : "/") + dayName(i)
+    str.length(result) == 0 ? "—" : result
+
+currentAge(WeekSample row, int anchor) =>
+    int(math.round((anchor - row.opens) / float(WEEK_MS)))
+
+collect(int cap, int anchor, bool highs, bool includeFine) =>
+    int n = 0
+    int seen = 0
+    array<int> byDay = array.new<int>(7, 0)
+    array<int> byHour = array.new<int>(HOURS, 0)
+    array<int> byM30 = array.new<int>(336, 0)
+    array<int> byM15 = array.new<int>(672, 0)
+    array<float> exposure = array.new<float>(HOURS, 0.0)
+    for w in history
+        if cap == 0 or currentAge(w, anchor) < cap
+            seen += 1
+            if w.eligible
+                n += 1
+                int stamp = highs ? (useLast ? w.hiLast : w.hiFirst) : (useLast ? w.loLast : w.loFirst)
+                int d = dayofweek(stamp, ET) - 1
+                int minuteOfDay = hour(stamp, ET) * 60 + minute(stamp, ET)
+                int h = d * 24 + int(minuteOfDay / 60)
+                array.set(byDay, d, array.get(byDay, d) + 1)
+                array.set(byHour, h, array.get(byHour, h) + 1)
+                if includeFine
+                    if hasM30
+                        int halfHour = d * 48 + int(minuteOfDay / 30)
+                        array.set(byM30, halfHour, array.get(byM30, halfHour) + 1)
+                    if hasM15
+                        int quarter = d * 96 + int(minuteOfDay / 15)
+                        array.set(byM15, quarter, array.get(byM15, quarter) + 1)
+                    float minutes = array.sum(w.exposure)
+                    if minutes > 0
+                        for j = 0 to HOURS - 1
+                            array.set(exposure, j, array.get(exposure, j) + array.get(w.exposure, j) / minutes)
+    [n, seen, byDay, byHour, byM30, byM15, exposure]
+
+timeFinding(array<int> counts, int best, int unit, int n, int dayCount) =>
+    int count = countAt(counts, best)
+    int tieCount = 0
+    if best >= 0
+        int binsPerDay = int(1440 / unit)
+        int from = dayCount > 0 ? int(best / binsPerDay) * binsPerDay : 0
+        int until = dayCount > 0 ? from + binsPerDay - 1 : array.size(counts) - 1
+        for i = from to until
+            if array.get(counts, i) == count
+                tieCount += 1
+    string ties = tieCount > 1 ? " • " + str.tostring(tieCount) + " tied" : ""
+    rangeLabel(best, 1, unit) + " · " + percentage(count, n) + (dayCount > 0 ? " overall; " + percentage(count, dayCount) + " within day" : "") + ties
+
+// Non-overlapping candidates are compared only within a day. All hours in a wider window must have exposure.
+bestSpan(array<int> counts, array<float> exposure, int width, int day, int blocked) =>
+    int best = -1
+    int most = 0
+    float opportunity = 0.0
+    int firstDay = day < 0 ? 0 : day
+    int lastDay = day < 0 ? 6 : day
+    for d = firstDay to lastDay
+        for h = 0 to 24 - width
+            int start = d * 24 + h
+            bool overlap = blocked >= 0 and start < blocked + width and blocked < start + width
+            int seen = 0
+            float base = 0.0
+            bool hasExposure = true
+            for i = start to start + width - 1
+                float x = array.get(exposure, i)
+                seen += array.get(counts, i)
+                base += x
+                hasExposure := hasExposure and x > 0
+            if hasExposure and not overlap and seen > most
+                best := start
+                most := seen
+                opportunity := base
+    [best, most, opportunity]
+
+spanLine(array<int> counts, array<float> exposure, int width, int day, int n) =>
+    [idx, k, base] = bestSpan(counts, exposure, width, day, -1)
+    string label = idx < 0 ? "—" : rangeLabel(idx, width, 60) + " · " + percentage(k, n)
+    label + (idx >= 0 ? " vs " + str.tostring(100.0 * base / n, "0.0") + "% exposed" : "")
+
+secondaryLine(array<int> counts, array<float> exposure, int n) =>
+    [a, ka, baseA] = bestSpan(counts, exposure, 2, -1, -1)
+    [b, kb, baseB] = bestSpan(counts, exposure, 2, -1, a)
+    b < 0 ? "—" : rangeLabel(a, 2, 60) + " + " + rangeLabel(b, 2, 60) + " = " + percentage(ka + kb, n) + " vs " + str.tostring(100.0 * (baseA + baseB) / n, "0.0") + "% exposed"
+
+dates(int start, int end, int tradingDate) =>
+    na(start) or na(end) or na(tradingDate) ? "—" : str.format_time(start, "MMM dd HH:mm", ET) + "–" + str.format_time(end, "HH:mm z", ET) + " (" + dayName(dayofweek(tradingDate, UTC) - 1) + " trading date)"
+
+var table panel = table.new(position.top_right, 3, 31, border_width=1, border_color=color.rgb(50, 58, 66))
+
+line(int row, string label, string highValue, string lowValue) =>
+    color bg = row % 2 == 0 ? color.rgb(18, 26, 34) : color.rgb(24, 32, 40)
+    table.cell(panel, 0, row, label, text_color=color.silver, bgcolor=bg, text_halign=text.align_left, text_size=size.small)
+    table.cell(panel, 1, row, highValue, text_color=color.white, bgcolor=bg, text_halign=text.align_left, text_size=size.small)
+    table.cell(panel, 2, row, lowValue, text_color=color.white, bgcolor=bg, text_halign=text.align_left, text_size=size.small)
+
+if barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)
+    table.clear(panel, 0, 0, 2, 30)
+    line(0, "HARMONEXUS · WEI SILVER", "Weekly HIGH", "Weekly LOW")
+    if not supported
+        line(1, "Unsupported chart", "Open a standard XAG/USD chart", "Select H1, M30, M15, M5 or M1")
+    else if array.size(history) == 0
+        line(1, "No closed week yet", syminfo.tickerid, "Waiting for a subsequent confirmed native week")
+    else
+        int anchor = array.get(history, array.size(history) - 1).opens
+        [nH, seenH, byDayH, byHourH, byM30H, byM15H, baseH] = collect(horizon, anchor, true, true)
+        [nL, seenL, byDayL, byHourL, byM30L, byM15L, baseL] = collect(horizon, anchor, false, true)
+        int dH = bestIndex(byDayH, 0, 6)
+        int dL = bestIndex(byDayL, 0, 6)
+        int jointH = bestIndex(byHourH, 0, HOURS - 1)
+        int jointL = bestIndex(byHourL, 0, HOURS - 1)
+        int condH = dH < 0 ? -1 : bestIndex(byHourH, dH * 24, dH * 24 + 23)
+        int condL = dL < 0 ? -1 : bestIndex(byHourL, dL * 24, dL * 24 + 23)
+        line(1, "Source · candle-open windows in ET", syminfo.tickerid + " · " + str.tostring(frame) + " min", "Tie policy: " + tiePolicy + " · descriptive only")
+        string capLabel = horizon == 0 ? (historyTruncated ? "Latest 650 chart weeks" : "All loaded chart weeks") : str.tostring(horizon) + " elapsed weeks"
+        line(2, capLabel, str.tostring(nH) + " eligible of " + str.tostring(seenH) + " chart weeks", "Through native week of " + str.format_time(anchor, "yyyy-MM-dd", ET))
+        line(3, "A · Most common weekday", weekdayLabel(byDayH, dH) + " · " + percentage(countAt(byDayH, dH), nH), weekdayLabel(byDayL, dL) + " · " + percentage(countAt(byDayL, dL), nL))
+        line(4, "B · Hour within sole leading day", leaders(byDayH, dH) != 1 ? "—" : timeFinding(byHourH, condH, 60, nH, countAt(byDayH, dH)), leaders(byDayL, dL) != 1 ? "—" : timeFinding(byHourL, condL, 60, nL, countAt(byDayL, dL)))
+        line(5, "C · Largest joint hourly cell", timeFinding(byHourH, jointH, 60, nH, 0), timeFinding(byHourL, jointL, 60, nL, 0))
+        if hasM30
+            line(6, "Largest joint M30 cell", timeFinding(byM30H, bestIndex(byM30H, 0, 335), 30, nH, 0), timeFinding(byM30L, bestIndex(byM30L, 0, 335), 30, nL, 0))
+        if hasM15
+            line(7, "Largest joint M15 cell", timeFinding(byM15H, bestIndex(byM15H, 0, 671), 15, nH, 0), timeFinding(byM15L, bestIndex(byM15L, 0, 671), 15, nL, 0))
+        for span = 2 to 4
+            line(6 + span, "Best " + str.tostring(span) + "h on sole leading day", leaders(byDayH, dH) != 1 ? "—" : spanLine(byHourH, baseH, span, dH, nH), leaders(byDayL, dL) != 1 ? "—" : spanLine(byHourL, baseL, span, dL, nL))
+        line(11, "Two disjoint 2h windows", secondaryLine(byHourH, baseH, nH), secondaryLine(byHourL, baseL, nL))
+        for d = 0 to 6
+            line(12 + d, dayName(d), percentage(array.get(byDayH, d), nH), percentage(array.get(byDayL, d), nL))
+        for i = 0 to array.size(HORIZONS) - 1
+            int cap = array.get(HORIZONS, i)
+            [rnH, candidates, recentH, jointRecentH, _, _, _] = collect(cap, anchor, true, false)
+            [rnL, _, recentL, jointRecentL, _, _, _] = collect(cap, anchor, false, false)
+            int aH = bestIndex(recentH, 0, 6)
+            int aL = bestIndex(recentL, 0, 6)
+            string rowName = cap == 0 ? "All loaded: " : str.tostring(cap) + "w: "
+            line(19 + i, rowName + str.tostring(rnH) + "/" + str.tostring(candidates) + " eligible/chart", weekdayLabel(recentH, aH) + " · " + percentage(countAt(recentH, aH), rnH), weekdayLabel(recentL, aL) + " · " + percentage(countAt(recentL, aL), rnL))
+        int pos = array.size(history) - 1 - auditOffset
+        if pos >= 0
+            WeekSample inspected = array.get(history, pos)
+            line(28, "Audit · " + str.format_time(inspected.opens, "yyyy-MM-dd", ET), inspected.quality, str.tostring(inspected.bars) + " candles · " + str.tostring(inspected.sessions) + " sessions")
+            if inspected.eligible
+                line(29, "First · native candle · feed price", str.tostring(inspected.top, format.mintick) + " · " + dates(inspected.hiFirst, inspected.hiFirstClose, inspected.hiFirstDay), str.tostring(inspected.bottom, format.mintick) + " · " + dates(inspected.loFirst, inspected.loFirstClose, inspected.loFirstDay))
+                line(30, "Last · native candle · tie count", dates(inspected.hiLast, inspected.hiLastClose, inspected.hiLastDay) + " ×" + str.tostring(inspected.highTies), dates(inspected.loLast, inspected.loLastClose, inspected.loLastDay) + " ×" + str.tostring(inspected.lowTies))
+        else
+            line(28, "Audit offset is outside loaded weeks", "—", "—")

@@ -33,8 +33,8 @@ class Series:
     allow_nonpositive: bool = False
 
     def __post_init__(self):
-        if type(self.minutes) is not int or self.minutes not in (1, 5, 15, 60):
-            raise ValueError('Use source-native M1, M5, M15, or H1 bars.')
+        if type(self.minutes) is not int or self.minutes not in (1, 5, 15, 30, 60):
+            raise ValueError('Use source-native M1, M5, M15, M30, or H1 bars.')
         if not all(isinstance(s, str) and s.strip() and len(s) <= 160 and s.isprintable()
                    for s in (self.instrument, self.provider, self.market, self.price_side, self.evidence_grade)):
             raise ValueError('Missing or invalid series provenance.')
@@ -144,7 +144,7 @@ def _occurrence(start, trading_date, series):
         quarter = None
     else:
         hour = f'{local.hour:02d}:00'
-        quarter = f'{local.hour:02d}:{local.minute // 15 * 15:02d}'
+        quarter = f'{local.hour:02d}:{local.minute // 15 * 15:02d}' if series.minutes <= 15 else None
     return Occurrence(start, start + timedelta(minutes=series.minutes), local,
                       _DAY_NAMES[local.weekday()], trading_date, _DAY_NAMES[trading_date.weekday()],
                       hour, quarter, market_window(start) if series.instrument == 'XAGUSD' else 'UNKNOWN')

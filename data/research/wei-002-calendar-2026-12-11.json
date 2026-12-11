@@ -1,0 +1,20 @@
+[
+  {
+    "label": "U.S. Producer Price Index (November 2026)",
+    "scheduled_at": "2026-12-15T08:30:00-05:00",
+    "source_url": "https://www.bls.gov/schedule/2026/12_sched_list.htm",
+    "verified_at": "2026-12-11T22:46:00Z"
+  },
+  {
+    "label": "U.S. Personal Income and Outlays (November 2026, includes PCE inflation)",
+    "scheduled_at": "2026-12-23T08:30:00-05:00",
+    "source_url": "https://www.bea.gov/news/schedule/",
+    "verified_at": "2026-12-11T22:46:00Z"
+  },
+  {
+    "label": "U.S. 2026 Q3 GDP (Third Estimate)",
+    "scheduled_at": "2026-12-23T08:30:00-05:00",
+    "source_url": "https://www.bea.gov/news/schedule/",
+    "verified_at": "2026-12-11T22:46:00Z"
+  }
+]
