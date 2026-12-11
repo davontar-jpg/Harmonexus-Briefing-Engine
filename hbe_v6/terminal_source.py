@@ -14,11 +14,13 @@ from live_sheet_reader import read_sheet_frames
 
 from .contracts import Evidence, EvidenceStatus, InstrumentIntelligence, Provenance
 from .registry import load_registry
-from .snapshot import build_snapshot, build_workbook_snapshot
+from .snapshot import RuntimeContractError, build_snapshot, build_workbook_snapshot, decode_hel035
 
 FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "v6_intelligence_cases.json"
 SCENARIOS = frozenset({"base", "stale", "failure", "empty"})
-_TRACKED_FRAMES = ("Instrument_Scores", "HEL_035_Runtime", "Score_History")
+SOURCE_REFRESH_SECONDS = 300
+_TRACKED_FRAMES = ("Instrument_Scores", "HEL_035_Runtime", "Score_History",
+                   "FRED_Raw", "CFTC_Raw", "Relationship_Cache", "Structure")
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,8 @@ class TerminalSource:
     connection: str
     history: object = None
     fixture: bool = False
+    runtime: Mapping | None = None
+    workspace_frames: Mapping | None = None
 
     @property
     def latest_publication(self) -> datetime | None:
@@ -53,7 +57,12 @@ class TerminalSource:
         return ("Synthetic fixture", "neutral") if self.fixture else ("Sources read", "observed")
 
 
-@st.cache_data(ttl=300, max_entries=4, show_spinner="Reading the current evidence snapshot…")
+def workspace_refresh_due(last_render: float, now: float) -> bool:
+    """Only a long-open market view is eligible for its next read."""
+    return now - last_render >= SOURCE_REFRESH_SECONDS
+
+
+@st.cache_data(ttl=SOURCE_REFRESH_SECONDS, max_entries=4, show_spinner="Reading the current evidence snapshot…")
 def read_live_frames(spreadsheet_id: str, service_account: dict) -> dict:
     """Use the existing batched, timezone-aware gspread read. Never call a provider or writer."""
     import gspread
@@ -106,7 +115,7 @@ def _fixture_source(scenario: str) -> TerminalSource:
         snapshots = {**snapshots, "XAGUSD": InstrumentIntelligence(
             load_registry()["XAGUSD"].to_dict(), evidence, now, "fixture", silver.runtime_id
         )}
-    return TerminalSource(snapshots, "ready", fixture=True)
+    return TerminalSource(snapshots, "ready", fixture=True, runtime=runtime)
 
 
 def requested_fixture(argv: list[str] | None = None) -> str | None:
@@ -135,7 +144,15 @@ def acquire_source(fixture: str | None = None, *, now: datetime | None = None) -
             except (OSError, ValueError):
                 trend = None
             snapshot = build_workbook_snapshot(frames, now=now, source_mode="live", trend=trend)
-            return TerminalSource(snapshot, "ready", history=frames.get("Score_History"))
+            runtime_frame = frames.get("HEL_035_Runtime")
+            try:
+                runtime = decode_hel035(runtime_frame.to_dict(orient="records")) if runtime_frame is not None else None
+            except RuntimeContractError:
+                runtime = None
+            workspace_frames = {name: frames[name] for name in ("FRED_Raw", "CFTC_Raw", "Relationship_Cache", "Structure")
+                                if name in frames}
+            return TerminalSource(snapshot, "ready", history=frames.get("Score_History"),
+                                  runtime=runtime, workspace_frames=workspace_frames)
     except Exception:
         # SDK errors may contain scope, credential, account and request details.
         # Do not export or cache exception text; no synthetic data substitutes.

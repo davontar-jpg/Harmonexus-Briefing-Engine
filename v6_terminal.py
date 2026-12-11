@@ -1,5 +1,8 @@
 """Opt-in V6 application shell. Production Streamlit still starts at app.py."""
 from html import escape
+from pathlib import Path
+import sys
+from time import monotonic
 
 import streamlit as st
 
@@ -9,13 +12,15 @@ from hbe_v6.terminal_navigation import (
     DESTINATIONS, FAVORITE_KEY, FLAGSHIP, GROUPS, INSTRUMENT_KEY, NAV_KEY, RECENT_KEY,
     find_instruments, note_recent, parse_route, reading_label,
 )
-from hbe_v6.terminal_source import acquire_source, requested_fixture
+from hbe_v6.terminal_source import SOURCE_REFRESH_SECONDS, acquire_source, requested_fixture, workspace_refresh_due
 from hbe_v6.terminal_views import render_destination
 from hbe_v6.terminal_visual import apply_terminal_visuals
 
 st.set_page_config(page_title="Harmonexus | Intelligence Terminal", layout="wide", initial_sidebar_state="auto")
 _SEARCH_KEY = "hbe_instrument_search"
 _SEARCH_SELECTED = "hbe_search_selected"
+_SOURCE_RENDERED_AT = "hbe_source_rendered_at"
+_LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
 
 
 def _sync_url():
@@ -53,6 +58,43 @@ def _toggle_favorite():
     st.session_state[FAVORITE_KEY] = (
         tuple(key for key in favorites if key != symbol) if symbol in favorites else (*favorites, symbol)
     )
+
+
+def _requested_private_archive(argv, listen_address, *, fixture=False):
+    prefixes = "--private-silver-history="
+    paths = [argument[len(prefixes):] for argument in argv if argument.startswith(prefixes)]
+    if not paths:
+        return None
+    if len(paths) != 1 or not paths[0].strip() or fixture or listen_address not in _LOOPBACK:
+        raise ValueError("Private Silver history requires one explicit archive path and a loopback-only, non-fixture server.")
+    return Path(paths[0]).expanduser()
+
+
+@st.cache_data(ttl=300, max_entries=4, show_spinner="Reading the authorized local Silver archive…")
+def _local_archive_series(path, as_of):
+    from hbe_v6.workspace_auction import read_private_silver_history
+    return read_private_silver_history(path, as_of=as_of, private_display_authorized=True)
+
+
+def _workspace_series(item, private_archive):
+    from hbe_v6.workspace_auction import fixture_candle_series
+    if item.source_mode == "fixture":
+        return fixture_candle_series(item)
+    if private_archive is None or item.instrument["id"] != "XAGUSD":
+        return ()
+    try:
+        return _local_archive_series(private_archive, item.generated_at.replace(minute=0, second=0, microsecond=0))
+    except (OSError, ValueError):
+        st.warning("The authorized local archive could not be validated. No candles were loaded.")
+        return ()
+
+
+@st.fragment(run_every=SOURCE_REFRESH_SECONDS)
+def _refresh_open_workspace():
+    # Full user-driven renders reset the timer. Only an idle open non-fixture
+    # workspace repaints on the cache cadence; no read runs in a closed tab.
+    if workspace_refresh_due(st.session_state[_SOURCE_RENDERED_AT], monotonic()):
+        st.rerun()
 
 
 def _initialize_navigation():
@@ -165,6 +207,12 @@ def main():
     except ValueError:
         st.error("Unknown preview scenario. Use base, stale, failure, or empty.")
         st.stop()
+    try:
+        private_archive = _requested_private_archive(sys.argv[1:], st.get_option("server.address"), fixture=bool(fixture))
+    except ValueError as error:
+        st.error(str(error))
+        st.stop()
+    st.session_state[_SOURCE_RENDERED_AT] = monotonic()
     source = acquire_source(fixture)
     route, symbol = st.session_state[NAV_KEY], st.session_state[INSTRUMENT_KEY]
     _header(source, route)
@@ -179,13 +227,17 @@ def main():
         st.html(f'<p class="hbe-empty" role="status">{escape(detail)}</p>')
     with st.container(key="hbe_terminal_body"):
         if route == "instrument":
-            render_instrument(source.instruments[symbol])
+            render_instrument(source.instruments[symbol], universe=source.instruments, runtime=source.runtime,
+                              frames=source.workspace_frames,
+                              series_loader=lambda item: _workspace_series(item, private_archive))
             favorite = symbol in st.session_state[FAVORITE_KEY]
             st.button(f"{'Remove from' if favorite else 'Add to'} favorites · {symbol}",
                       key="hbe_toggle_favorite", on_click=_toggle_favorite)
         else:
             render_destination(DESTINATIONS[route], source.instruments, history=source.history, active_id=symbol)
         st.html('<p class="hbe-terminal-end"><a href="#hbe-terminal-top">Back to workspace header</a></p>')
+    if route == "instrument" and not source.fixture and source.connection != "not_configured":
+        _refresh_open_workspace()
 
 
 if __name__ == "__main__":
