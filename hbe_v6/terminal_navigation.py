@@ -1,6 +1,7 @@
 """Canonical terminal routes and keyboard-friendly discovery state."""
 from collections.abc import Mapping
 
+from .acquisition_publication import load_market_references
 from .contracts import EvidenceStatus
 from .registry import load_registry
 
@@ -26,6 +27,10 @@ FAVORITE_KEY = "hbe_favorite_instruments"
 PRIORITY_KEY = "hbe_session_priorities"
 
 
+def terminal_registry():
+    """The 19 scoring identities plus independently verified reference identities."""
+    return {**load_registry(), **{key: row.instrument for key, row in load_market_references().items()}}
+
 def parse_route(params: Mapping) -> tuple[str, str, bool]:
     """Resolve a deep link by stable internal identity only."""
     raw_id = params.get("instrument")
@@ -35,7 +40,7 @@ def parse_route(params: Mapping) -> tuple[str, str, bool]:
     if isinstance(raw_view, list):
         raw_view = raw_view[-1] if raw_view else None
     key = raw_id.strip().upper() if isinstance(raw_id, str) else None
-    valid = key in load_registry()
+    valid = key in terminal_registry()
     view = raw_view if isinstance(raw_view, str) and raw_view in DESTINATIONS else ("instrument" if valid else "command")
     return view, key if valid else FLAGSHIP, raw_id is not None and not valid
 
@@ -45,11 +50,12 @@ def find_instruments(query: str) -> tuple[str, ...]:
     normalized = " ".join(query.casefold().split())
     if not normalized:
         return ()
-    candidates = load_registry()
+    candidates = terminal_registry()
     matches = [key for key, item in candidates.items()
-               if normalized in item.display_symbol.casefold() or normalized in item.name.casefold()]
+               if normalized in key.casefold() or normalized in item.name.casefold()
+               or normalized in getattr(item, "display_symbol", key).casefold()]
     return tuple(sorted(matches, key=lambda key: (
-        candidates[key].display_symbol.casefold() != normalized, key != FLAGSHIP,
+        normalized not in (key.casefold(), getattr(candidates[key], "display_symbol", key).casefold()), key != FLAGSHIP,
     )))
 
 
@@ -59,7 +65,7 @@ def note_recent(current: tuple[str, ...], instrument: str) -> tuple[str, ...]:
 
 def owner_priorities(additions=()) -> tuple[str, ...]:
     """Silver is permanent; other preferences affect discovery only."""
-    registry = load_registry()
+    registry = terminal_registry()
     symbols = (key for key in additions if isinstance(key, str) and key in registry and key != FLAGSHIP)
     return (FLAGSHIP, *tuple(dict.fromkeys(symbols))[:6])
 

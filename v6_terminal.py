@@ -1,16 +1,19 @@
 """Opt-in V6 application shell. Production Streamlit still starts at app.py."""
 from html import escape
+from datetime import datetime, timezone
 from pathlib import Path
 import sys
 from time import monotonic
 
 import streamlit as st
 
+from hbe_v6.acquisition_publication import load_market_references
+from hbe_v6.reference_workspace import render_reference_directory, render_reference_workspace
 from hbe_v6.registry import load_registry
 from hbe_v6.terminal_instrument import render_instrument
 from hbe_v6.terminal_navigation import (
     DESTINATIONS, FAVORITE_KEY, FLAGSHIP, GROUPS, INSTRUMENT_KEY, NAV_KEY, PRIORITY_KEY, RECENT_KEY,
-    find_instruments, note_recent, owner_priorities, parse_route, reading_label,
+    find_instruments, note_recent, owner_priorities, parse_route, reading_label, terminal_registry,
 )
 from hbe_v6.terminal_source import SOURCE_REFRESH_SECONDS, acquire_source, requested_fixture, workspace_refresh_due
 from hbe_v6.terminal_views import render_destination
@@ -105,12 +108,24 @@ def _initialize_navigation():
         st.session_state[RECENT_KEY] = ()
         st.session_state[FAVORITE_KEY] = ()
         _remember_active()
+    elif st.session_state[INSTRUMENT_KEY] not in terminal_registry():
+        st.session_state[INSTRUMENT_KEY] = FLAGSHIP
+        _sync_url()
+        invalid = True
     return invalid
 
 
 def _instrument_button(symbol, snapshot, scope):
-    name = load_registry()[symbol].name
-    reading = reading_label(snapshot[symbol])
+    if symbol in snapshot:
+        name = load_registry()[symbol].name
+        reading = reading_label(snapshot[symbol])
+    else:
+        row = load_market_references().get(symbol)
+        if row is None:
+            return
+        name = row.instrument.name
+        reading = ("Dated reference history" if row.status(datetime.now(timezone.utc)).startswith("Research only") else
+                   "Published reference")
     selected = st.session_state[NAV_KEY] == "instrument" and st.session_state[INSTRUMENT_KEY] == symbol
     label = f"{symbol} · {reading}"
     if scope == "search":
@@ -156,16 +171,18 @@ def _sidebar(snapshot):
             st.caption("FLAGSHIP · SILVER")
             _instrument_button(FLAGSHIP, snapshot, "flagship")
             with st.expander("Owner priorities"):
-                st.multiselect("Temporary priority instruments", [key for key in registry if key != FLAGSHIP],
+                st.multiselect("Temporary priority instruments", [key for key in terminal_registry() if key != FLAGSHIP],
                                key=PRIORITY_KEY, max_selections=6)
                 st.caption("Silver remains pinned. These session preferences do not change the model.")
-            favorites = st.session_state[FAVORITE_KEY]
+            available = terminal_registry()
+            favorites = tuple(key for key in st.session_state[FAVORITE_KEY] if key in available)
             with st.expander(f"Favorites · {len(favorites)}", expanded=bool(favorites)):
                 if not favorites:
                     st.caption("Add an instrument from its briefing to keep it here for this session.")
                 for symbol in favorites:
                     _instrument_button(symbol, snapshot, "favorites")
-            recents = tuple(key for key in st.session_state[RECENT_KEY] if key not in favorites and key != FLAGSHIP)
+            recents = tuple(key for key in st.session_state[RECENT_KEY]
+                            if key in available and key not in favorites and key != FLAGSHIP)
             with st.expander(f"Recently viewed · {len(recents)}"):
                 if not recents:
                     st.caption("Open an instrument to add it to your recent list.")
@@ -176,6 +193,11 @@ def _sidebar(snapshot):
                 with st.expander(f"{group} · {len(symbols)}"):
                     for symbol in symbols:
                         _instrument_button(symbol, snapshot, "directory")
+            if references := load_market_references():
+                with st.expander(f"Independent references · {len(references)}"):
+                    st.caption("Dated levels and historical context. No calibrated score.")
+                    for symbol in references:
+                        _instrument_button(symbol, snapshot, "reference")
             st.html('<p class="hbe-directory-note">Decision support / No execution</p>')
 
 
@@ -218,6 +240,7 @@ def main():
         st.stop()
     st.session_state[_SOURCE_RENDERED_AT] = monotonic()
     source = acquire_source(fixture)
+    references = load_market_references()
     route, symbol = st.session_state[NAV_KEY], st.session_state[INSTRUMENT_KEY]
     _header(source, route)
     _sidebar(source.instruments)
@@ -227,21 +250,27 @@ def main():
     if source.connection != "ready":
         detail = ("The canonical workbook could not be read. Market readings are withheld; no sample values "
                   "are substituted." if source.connection == "provider_failure" else
-                  "No authorized workbook connection is configured for this launch. No market values are shown.")
+                  "No authorized workbook connection is configured for this launch. No market values are shown "
+                  "from the scored universe. Published reference series are read independently.")
         st.html(f'<p class="hbe-empty" role="status">{escape(detail)}</p>')
     with st.container(key="hbe_terminal_body"):
         if route == "instrument":
-            render_instrument(source.instruments[symbol], universe=source.instruments, runtime=source.runtime,
-                              frames=source.workspace_frames,
-                              series_loader=lambda item: _workspace_series(item, private_archive))
+            if symbol in references:
+                render_reference_workspace(references[symbol])
+            else:
+                render_instrument(source.instruments[symbol], universe=source.instruments, runtime=source.runtime,
+                                  frames=source.workspace_frames,
+                                  series_loader=lambda item: _workspace_series(item, private_archive))
             favorite = symbol in st.session_state[FAVORITE_KEY]
             st.button(f"{'Remove from' if favorite else 'Add to'} favorites · {symbol}",
                       key="hbe_toggle_favorite", on_click=_toggle_favorite)
         else:
+            pins = owner_priorities(st.session_state.get(PRIORITY_KEY, ()))
             render_destination(DESTINATIONS[route], source.instruments, history=source.history, active_id=symbol,
                                runtime=source.runtime, frames=source.workspace_frames,
-                               priorities=owner_priorities(st.session_state.get(PRIORITY_KEY, ())),
-                               on_open=_open_instrument)
+                               priorities=pins, on_open=_open_instrument)
+            if route in ("radar", "observatory"):
+                render_reference_directory(references, ledger=route == "observatory", priorities=pins)
         st.html('<p class="hbe-terminal-end"><a href="#hbe-terminal-top">Back to workspace header</a></p>')
     if route in ("instrument", "command", "radar", "compare") and not source.fixture and source.connection != "not_configured":
         _refresh_open_workspace()
