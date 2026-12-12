@@ -121,6 +121,7 @@ addBar(WeekSample w, int ds, int de, int dd, int bs, int be, float op, float hi,
         array.set(w.exposure, hourCell, array.get(w.exposure, hourCell) + observedMinutes)
     else
         w.intact := false
+    w.intact
 
 nearTick(float a, float b) =>
     not na(a) and not na(b) and math.abs(a - b) <= syminfo.mintick / 2
@@ -341,3 +342,47 @@ if barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)
                 line(30, "Last · native candle · tie count", dates(inspected.hiLast, inspected.hiLastClose, inspected.hiLastDay) + " ×" + str.tostring(inspected.highTies), dates(inspected.loLast, inspected.loLastClose, inspected.loLastDay) + " ×" + str.tostring(inspected.lowTies))
         else
             line(28, "Audit offset is outside loaded weeks", "—", "—")
+
+// Optional spot-check aid: verifies observed H1 extrema against native weekly prices.
+// This is separate from the strict coverage gate and does not establish unique occurrence.
+bool showObservedParity = input.bool(false, "Show observed H1 vs native W1 parity (not full-week coverage)")
+[actualOpen, actualClose, actualHigh, actualLow] = request.security(syminfo.tickerid, "1W", [time, time_close, high, low], lookahead=barmerge.lookahead_off)
+var int observedKey = na
+var float observedHi = na
+var float observedLo = na
+var int observedHiAt = na
+var int observedLoAt = na
+var array<string> observedRows = array.new<string>()
+
+showStamp(int t) =>
+    str.format_time(t, "MM-dd HH:mm", ET)
+
+checkText(int endTime, float hi, float lo, int ht, int lt, float nh, float nl) =>
+    str.format_time(endTime, "yyyy-MM-dd", ET) + " | " + showStamp(ht) + " @ " + str.tostring(hi, format.mintick) + " | " + showStamp(lt) + " @ " + str.tostring(lo, format.mintick) + " | " + (nearTick(hi, nh) and nearTick(lo, nl) ? "W1 matches" : "W1 unconfirmed")
+
+if showObservedParity and supported and frame == 60 and barstate.isconfirmed
+    if na(observedKey) or currentWeek != observedKey
+        if not na(observedKey) and previousOpen == observedKey
+            array.push(observedRows, checkText(previousClose, observedHi, observedLo, observedHiAt, observedLoAt, previousH, previousL))
+            if array.size(observedRows) > 6
+                array.shift(observedRows)
+        observedKey := currentWeek
+        observedHi := high
+        observedLo := low
+        observedHiAt := time
+        observedLoAt := time
+    if high > observedHi
+        observedHi := high
+        observedHiAt := time
+    if low < observedLo
+        observedLo := low
+        observedLoAt := time
+
+var table auditOverlay = table.new(position.bottom_left, 1, 9, border_width=1)
+if showObservedParity and supported and frame == 60 and barstate.islast
+    table.cell(auditOverlay, 0, 0, syminfo.tickerid + " · 60m H/L candle opens ET · observed only", text_color=color.white, bgcolor=color.rgb(26, 38, 53))
+    if actualOpen == observedKey and actualClose <= timenow
+        table.cell(auditOverlay, 0, 1, checkText(actualClose, observedHi, observedLo, observedHiAt, observedLoAt, actualHigh, actualLow), text_color=color.white, bgcolor=color.rgb(37, 53, 64))
+    if array.size(observedRows) > 0
+        for i = 0 to array.size(observedRows) - 1
+            table.cell(auditOverlay, 0, i+2, array.get(observedRows, array.size(observedRows) - 1 - i), text_color=color.white, bgcolor=color.rgb(26, 38, 53))

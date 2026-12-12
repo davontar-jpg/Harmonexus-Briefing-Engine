@@ -1,5 +1,7 @@
 # Harmonexus · XAGUSD weekly extreme intelligence
 
+For the recovered and verified recent year, see [WEI-002-R Silver recovery](WEI_002_R_SILVER_RECOVERY.md). This file records the prior evidence boundary.
+
 **December 11, 2026 · America/New_York. Historical description is ready; recent final extremes and independent chart verification are not complete.**
 
 | Question | Weekly high | Weekly low |

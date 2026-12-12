@@ -87,7 +87,7 @@ class Week:
         return n / denom if denom else 0., n * self.minutes == window.width
 
 
-def _qualified(study, plans):
+def _qualified(study, plans, *, include_shortened=False):
     series = study['series']
     if study.get('schema_version') != 1 or series.get('instrument') != 'XAGUSD' or series['minutes'] not in (1, 5, 15, 30, 60):
         raise ValueError('Expected a provider-separated XAGUSD weekly ledger at M1–H1.')
@@ -106,9 +106,10 @@ def _qualified(study, plans):
         if elapsed and ending - elapsed[-1] != timedelta(days=7):
             raise ValueError('The elapsed ledger must be consecutive and chronological.')
         elapsed.append(ending)
-        if raw['status'] != 'complete' or raw['calendar_class'] != 'regular':
+        accepted = ('regular', 'shortened') if include_shortened else ('regular',)
+        if raw['status'] != 'complete' or raw['calendar_class'] not in accepted:
             continue
-        if (ending not in schedule or schedule[ending].status != 'regular' or not raw['expected_bars']
+        if (ending not in schedule or schedule[ending].status != raw['calendar_class'] or not raw['expected_bars']
             or raw['observed_expected_bars'] != raw['expected_bars']
             or any(raw[k] != 0 for k in ('missing_bars', 'invalid_bars', 'off_grid_bars', 'conflicting_starts'))):
             raise ValueError('Qualified input is not supported by a clean full-week ledger.')
@@ -308,13 +309,13 @@ def _regimes(weeks):
                    for label, rows in entries.items()} for kind, entries in groups.items()}
 
 
-def _recent(elapsed, weeks):
+def _recent(elapsed, weeks, detailed_horizons=()):
     result = {}
     for size in HORIZONS:
         dates = set(elapsed[-size:])
         rows = [w for w in weeks if w.identity in dates]
         baseline = [w for w in weeks if dates and w.identity < min(dates)]
-        samples = {side: _describe(rows, side) for side in ('high', 'low')}
+        samples = {side: _describe(rows, side, detail=size in detailed_horizons) for side in ('high', 'low')}
         change = {}
         for side, sample in samples.items():
             hist = _describe(baseline, side)
@@ -353,11 +354,12 @@ def _next_windows(primary, prospective_plans, now):
     return [picks[key] for key in sorted(picks)]
 
 
-def analyze_silver(study: Mapping, plans: Sequence, upcoming_plans: Sequence = (), upcoming_events: Sequence = ()) -> dict:
+def analyze_silver(study: Mapping, plans: Sequence, upcoming_plans: Sequence = (), upcoming_events: Sequence = (),
+                   *, include_shortened=False, detailed_horizons=()) -> dict:
     """Produce one provider's V6-ready packet. No trade, notice, or score hooks."""
-    series, now, elapsed, weeks = _qualified(study, plans)
+    series, now, elapsed, weeks = _qualified(study, plans, include_shortened=include_shortened)
     primary = {side: _describe(weeks, side, detail=True) for side in ('high', 'low')}
-    recent = _recent(elapsed, weeks)
+    recent = _recent(elapsed, weeks, detailed_horizons)
     events = [e for e in upcoming_events if _stamp(e['scheduled_at']) > now and e.get('source_url', '').startswith('https://')]
     historical_events = sum(bool(w.raw.get('events')) for w in weeks)
     return {'schema': 'harmonexus.wei.silver.v2', 'instrument': 'XAGUSD', 'timezone': 'America/New_York',
