@@ -88,13 +88,15 @@ async function context(commit) {
   return c;
 }
 const historical=await context(previous), ctx=await context();
-let baseline=null;
+let baseline=null, candidate=null;
 if (weiPath) {
   if (typeof ctx.hxExecutiveWeeklyPreviewLines_!=='function' ||
       !ctx.hxExecutiveWeeklyPreviewLines_(weeklyExtremePreview,now).length)
     throw new Error('Canonical WEI projection is stale or invalid. No preview written.');
-  baseline=ctx.hxMorningMarketBriefingMessages_({});
   const snapshot=ctx.hxExecutiveBriefingSnapshot_;
+  candidate=ctx.hxMorningMarketBriefingMessages_({});
+  ctx.hxExecutiveBriefingSnapshot_=input=>snapshot({...input,weeklyExtremePreview:null});
+  baseline=ctx.hxMorningMarketBriefingMessages_({});
   ctx.hxExecutiveBriefingSnapshot_=input=>snapshot({...input,weeklyExtremePreview});
 }
 const old=historical.hxMorningMarketBriefingMessages_({});
@@ -105,6 +107,9 @@ if (weiPath) {
   const block=['WEEKLY EXTREME INTELLIGENCE'].concat(weeklyExtremePreview.lines).join('\n');
   if (!fresh.telegramEditions[1].includes(block) || !fresh.emailMessage.includes(block))
     throw new Error('The existing briefing budget cannot carry the canonical timing block in both previews. No preview written.');
+  if (fresh.emailMessage!==candidate.emailMessage ||
+      !fresh.telegramEditions.every((body,index)=>body===candidate.telegramEditions[index]))
+    throw new Error('Default builder and canonical WEI preview diverged. No preview written.');
   const addition='\n\n'+ctx.hxBriefingDivider_()+'\n\n'+block;
   if (fresh.telegramEditions[0]!==baseline.telegramEditions[0] ||
       fresh.telegramEditions[1].replace(addition,'')!==baseline.telegramEditions[1] ||
@@ -121,7 +126,7 @@ const artifacts={'telegram-edition-i.txt':fresh.telegramEditions[0],'telegram-ed
 const metrics={renderedAt:now.toISOString(),runtime:fresh.runtime_id,telegramI:artifacts['telegram-edition-i.txt'].length,
   telegramII:artifacts['telegram-edition-ii.txt'].length,email:fresh.emailMessage.length,
   previousTelegram:old.telegramMessage.length,previousEmail:old.emailMessage.length,
-  ...(weiPath ? {weeklyTiming:'exact canonical projection in both previews; existing content unchanged'} : {}),delivery:'blocked; preview only'};
+  ...(weiPath ? {weeklyTiming:'default builder equals exact canonical preview in both channels; existing content unchanged'} : {}),delivery:'blocked; preview only'};
 const sections=body=>body.split('\n').filter(x=>/^[A-Z][A-Z ’/:—&-.]{6,}$/.test(x.trim())).map(x=>x.trim()).join(' → ');
 artifacts['before-after.md']='# Executive Briefing V2 · actual workbook preview\n\n'+Object.entries(metrics).map(([k,v])=>'- '+k+': '+v).join('\n')+
   '\n\n## Section order\n\n- Before Telegram: '+sections(old.telegramMessage)+'\n- Edition I: '+sections(fresh.telegramEditions[0])+

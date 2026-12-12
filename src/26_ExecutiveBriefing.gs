@@ -184,8 +184,7 @@ function hxExecutiveArchive_(silver, day, weekday, hour, abnormal) {
 }
 
 function hxExecutiveWeeklyPreviewLines_(packet, now) {
-  // A candidate-only presentation seam: the scheduled workflow supplies no preview input.
-  // The local preview generator reads the canonical artifact; this renderer validates the handoff, not market data.
+  // The same bounded handoff is used for generated release data and explicit no-send previews.
   if (!packet || packet.schema!=='harmonexus.wei.briefing-preview.v1' || packet.symbol!=='XAGUSD' ||
       typeof packet.as_of_utc!=='string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(packet.as_of_utc) ||
       !Array.isArray(packet.lines) || packet.lines.length<2 || packet.lines.length>4) return [];
@@ -202,6 +201,27 @@ function hxExecutiveWeeklyPreviewLines_(packet, now) {
     previous=index;
   }
   return packet.lines.slice();
+}
+
+function hxExecutiveWeeklyPublishedPacket_(now) {
+  if (typeof HX_WEI_EXECUTIVE_PROJECTION_==='undefined') return null;
+  const source=HX_WEI_EXECUTIVE_PROJECTION_, clock=now.getTime(), day=24*60*60000;
+  if (!source || source.schema!=='harmonexus.wei.briefing-source.v1' || source.symbol!=='XAGUSD' ||
+      !/^[a-f0-9]{64}$/.test(source.publication_sha256 || '') || !Array.isArray(source.intervals) ||
+      !source.intervals.length || source.intervals.length>80) return null;
+  const start=Date.parse(source.starts_at_utc), expiry=Date.parse(source.expires_at_utc);
+  if (!Number.isFinite(start) || !Number.isFinite(expiry) || !Number.isFinite(clock) ||
+      expiry<=start || expiry-start>15*day || clock<start || clock>=expiry) return null;
+  let previous=start-1, lines=null;
+  for (let index=0;index<source.intervals.length;index++) {
+    const row=source.intervals[index];
+    if (!Array.isArray(row) || row.length!==2 || !Array.isArray(row[1])) return null;
+    const current=Date.parse(row[0]);
+    if (!Number.isFinite(current) || (index===0 && current!==start) || current<=previous || current>=expiry) return null;
+    previous=current;
+    if (current<=clock) lines=row[1];
+  }
+  return {schema:'harmonexus.wei.briefing-preview.v1',symbol:source.symbol,as_of_utc:now.toISOString(),lines};
 }
 
 function hxExecutiveBriefingSnapshot_(input) {
@@ -229,7 +249,8 @@ function hxExecutiveBriefingSnapshot_(input) {
   return {day,time,asOf,reference:input.runtime && input.runtime.runtime_id || 'Scores:'+asOf,
     sourceStamp:input.rows.reduce((v,r)=>{const t=r['As Of']; return t instanceof Date && !isNaN(t) && t.toISOString()>v ? t.toISOString() : v;},''),
     scores,macro,priority,changed,silver,dollar,structure,calendar,archive,monetary,shadow,relationships,auctionLines,
-    weeklyExtremeLines:silver ? hxExecutiveWeeklyPreviewLines_(input.weeklyExtremePreview,now) : [],
+    weeklyExtremeLines:silver ? hxExecutiveWeeklyPreviewLines_(Object.prototype.hasOwnProperty.call(input,'weeklyExtremePreview') ?
+      input.weeklyExtremePreview : hxExecutiveWeeklyPublishedPacket_(now),now) : [],
     liveProvider:currentAuction && currentAuction.provider};
 }
 
