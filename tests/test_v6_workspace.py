@@ -117,7 +117,11 @@ def test_header_never_treats_dollar_bias_or_treasury_yield_as_executable_price()
 
 
 def test_instrument_shell_declares_all_six_native_tabs_and_only_renders_executive_by_default(monkeypatch):
+    from datetime import datetime, timezone
+    from hbe_v6 import workspace_weekly_extremes
+
     monkeypatch.setattr(terminal_source, "requested_fixture", lambda: "base")
+    monkeypatch.setattr(workspace_weekly_extremes, "_now", lambda: datetime(2026, 12, 12, 10, tzinfo=timezone.utc))
     app = AppTest.from_file(str(ENTRY))
     app.query_params.update({"instrument": "XAGUSD"})
     app.run()
@@ -125,15 +129,17 @@ def test_instrument_shell_declares_all_six_native_tabs_and_only_renders_executiv
     assert tuple(tab.label for tab in app.tabs) == WORKSPACE_TABS
     text = " ".join(node.proto.body for node in app.get("html"))
     assert "Executive assessment" in text and "Thesis invalidation" in text
-    assert "Change from prior score" in text and not app.get("plotly_chart")
+    assert "Change from prior score" in text
+    chart_ids = lambda: tuple(chart.proto.id.rsplit('-', 1)[-1] for chart in app.get('plotly_chart'))
+    assert chart_ids() == ('wei_plot_XAGUSD_52_high_60',)
     key = "hbe_workspace_tabs_XAGUSD"
     app.session_state[key] = "Price & Auction"
     app.run()
-    assert not app.exception and app.get("plotly_chart")
+    assert not app.exception and len(chart_ids()) > 1
     app.session_state[key] = "Trend Preservation & Risk"
     app.run()
     text = " ".join(node.proto.body for node in app.get("html"))
-    assert not app.exception and not app.get("plotly_chart")
+    assert not app.exception and chart_ids() == ('wei_plot_XAGUSD_52_high_60',)
     assert "Trend-preservation references" in text and "595" in text and "601" in text
     assert app.session_state["hbe_workspace_divisions"]["XAGUSD"] == "Trend Preservation & Risk"
 

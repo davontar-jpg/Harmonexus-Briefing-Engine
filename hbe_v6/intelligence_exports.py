@@ -16,7 +16,7 @@ from security_redaction import redact_text
 from .acquisition_catalog import PROVIDERS, REFERENCE_CATALOG
 from .acquisition_publication import MarketReference
 from .contracts import InstrumentIntelligence
-from .discovery_command import decode_command_publication, yield_curve
+from .discovery_command import decode_command_publication, weekly_briefing_preview, yield_curve
 from .discovery_compare import comparison_pairs, comparison_reading, treasury_change_pairs
 from .registry import load_registry
 from .workspace_macro import _calendar, _daily_readings, _operational, build_workspace_macro
@@ -127,6 +127,12 @@ def _comparison_fields(reading):
     )
 
 
+def _weekly_timing(lines):
+    clean = tuple(text for line in lines if (text := _plain(line, limit=180)) != _UNKNOWN)
+    return (["", "### Weekly Extreme Intelligence", "", *[f"- {line}" for line in clean],
+             "", "XAGUSD historical timing reference. Not a forecast or a final weekly extreme."] if clean else [])
+
+
 def export_instrument(item: InstrumentIntelligence, *, macro=None) -> IntelligenceExport:
     key = _instrument_id(item)
     ref = load_registry()[key]
@@ -135,7 +141,8 @@ def export_instrument(item: InstrumentIntelligence, *, macro=None) -> Intelligen
                    [*_rows(("Snapshot as of (UTC)", _time(item.generated_at)),
                            ("Source", _SOURCE_LABEL[item.source_mode]),
                            ("Exact score publication (UTC)", _time(item.evidence["directional_score"].published_at))),
-                    "", "### Qualified model evidence", "", *_rows(*_comparison_fields(reading))],
+                    "", "### Qualified model evidence", "", *_rows(*_comparison_fields(reading)),
+                    *_weekly_timing(weekly_briefing_preview(item, events=macro.calendar if macro else ()))],
                    stamp=item.generated_at)
 
 
@@ -205,6 +212,7 @@ def export_global(snapshot: Mapping, *, runtime=None, frames=None) -> Intelligen
                 body += [f"- {title} · {_day(event.date)} · {_plain(event.clock_et)} · {_plain(event.status)}"]
     else:
         body += [_UNKNOWN]
+    body += _weekly_timing(weekly_briefing_preview(selected.get("XAGUSD"), runtime=runtime))
     body += ["", "### Canonical scored universe", "",
              "| Instrument | Direction | Calibrated bias | Confidence | Score publication (UTC) | Evidence |",
              "| --- | --- | --- | --- | --- | --- |"]

@@ -192,6 +192,28 @@ def _paired_sections(*panels):
     st.html('<div class="hbe-discovery-pair">' + "".join(_panel(*panel) for panel in panels) + "</div>")
 
 
+def weekly_briefing_preview(item, *, runtime=None, events=()):
+    """One dated, send-free Silver handoff for the V6 briefing previews and exports."""
+    if item is None or item.instrument["id"] != "XAGUSD" or item.source_mode != "live":
+        return ()
+    from .wei_publication import briefing_lines
+
+    if runtime is not None:
+        operational, published = _operational(runtime, item.generated_at)
+        events, _, _, _, _ = _calendar("XAGUSD", operational, published, item.generated_at)
+    catalysts = tuple({"label": event.label, "scheduled_at": event.at.isoformat(), "status": event.status}
+                      for event in events if event.at is not None and event.status == "scheduled")
+    return briefing_lines("XAGUSD", as_of=item.generated_at, catalysts=catalysts)
+
+
+def _weekly_briefing_section(lines):
+    if lines:
+        st.html('<section class="hbe-panel"><h2>Weekly Extreme Intelligence</h2>'
+                '<ul class="hbe-context">' + ''.join(f'<li>{escape(line)}</li>' for line in lines) + '</ul>'
+                '<p class="hbe-context">XAGUSD · historical timing reference, not a final weekly extreme or a forecast.</p>'
+                '</section>')
+
+
 def _link(symbol, name):
     url = urlencode({"view": "instrument", "instrument": symbol})
     return f'<a href="?{escape(url, quote=True)}" aria-label="Open {escape(symbol)} workspace"><strong>{escape(symbol)}</strong></a> · {escape(name)}'
@@ -295,6 +317,7 @@ def render_global_command(snapshot, *, runtime=None, frames=None, priorities=(),
                  _text(event.status)) for event in events))
     elif calendar_state == "covered":
         st.caption("No eligible event listed in the covered window.")
+    _weekly_briefing_section(weekly_briefing_preview(snapshot.get("XAGUSD"), runtime=runtime))
     _section("Chief Investment Officer assessment", context.cio if context and context.cio else
              "The delivered Executive Briefing V2 CIO assessment is not exposed in this read-only source. "
              "No substitute narrative was generated.")

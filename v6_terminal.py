@@ -303,6 +303,8 @@ def main(*, hosted=False):
         if route == "instrument":
             if symbol in references:
                 render_reference_workspace(references[symbol])
+                from hbe_v6.workspace_weekly_extremes import render_weekly_instrument
+                render_weekly_instrument(symbol)
                 render_export_button(export_reference(references[symbol]), key=f"v6_reference_export_{symbol}",
                                      label="Download reference briefing")
             else:
@@ -317,6 +319,9 @@ def main(*, hosted=False):
             favorite = symbol in st.session_state[FAVORITE_KEY]
             st.button(f"{'Remove from' if favorite else 'Add to'} favorites · {symbol}",
                       key="hbe_toggle_favorite", on_click=_toggle_favorite)
+        elif route == "weekly-extremes":
+            from hbe_v6.workspace_weekly_extremes import render_weekly_directory
+            render_weekly_directory(terminal_registry())
         elif route == "cio":
             _retain_workbook_history(source, owner.store)
             index = _archive_index(source, owner.store) if owner.store is not None else None
