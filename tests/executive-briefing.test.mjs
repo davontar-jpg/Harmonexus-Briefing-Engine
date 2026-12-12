@@ -92,6 +92,65 @@ test('Telegram and email share one executive point block with no duplicate trail
   assert.ok(c.hxExecutiveEditionValid_(result.telegramEditions));
 });
 
+const weiTitle='WEEKLY EXTREME INTELLIGENCE';
+const weiNow=new Date('2026-12-12T14:00:00Z');
+const weiPreview={schema:'harmonexus.wei.briefing-preview.v1',symbol:'XAGUSD',as_of_utc:weiNow.toISOString(),lines:[
+  'High: Friday | 10:00–11:00 ET','Low: Friday | 16:00–17:00 ET',
+  'Next watch: Sunday 18:00–19:00 ET','Catalyst: U.S. Producer Price Index · Tuesday 08:30 ET']};
+const weiInput={rows:[row('XAGUSD','Bullish',5.7),row('DXY','Bearish',4,'fx')],structure:[],runtime:null,fred:[],now:weiNow};
+
+test('canonical candidate timing is one shared tactical Telegram and email block; existing content is byte-identical',()=>{
+  const {c,p}=harness();
+  const old=c.hxExecutiveRender_(c.hxExecutiveBriefingSnapshot_(weiInput));
+  const result=c.hxExecutiveRender_(c.hxExecutiveBriefingSnapshot_({...weiInput,weeklyExtremePreview:weiPreview}));
+  const block=[weiTitle,...weiPreview.lines].join('\n');
+  const insertion='\n\n'+c.hxBriefingDivider_()+'\n\n'+block;
+  assert.equal(result.telegramEditions[0],old.telegramEditions[0]);
+  for(const [before,after] of [[old.telegramEditions[1],result.telegramEditions[1]],[old.emailMessage,result.emailMessage]]) {
+    assert.equal(after.split(weiTitle).length,2);
+    assert.equal(after.replace(insertion,''),before);
+  }
+  assert.ok(c.hxExecutiveEditionValid_(result.telegramEditions));
+  c.hxExecutiveSendTelegram_=()=>assert.fail('A preview must never attempt Telegram');
+  c.hxSendEmail_=()=>assert.fail('A preview must never attempt email');
+  const before=[...p.entries()];
+  const suppressed=c.sendProductionBriefingNotification({briefingText:result.emailMessage,telegramEditions:result.telegramEditions,
+    dryRun:true,validationMode:true,suppressStateMutation:true,returnDetailed:true});
+  assert.equal(suppressed[0].provider,'DeliverySuppressed');
+  assert.deepEqual([...p.entries()],before);
+});
+
+test('the V2 preview omits non-Silver, stale, future, duplicated, injected and malformed timing',()=>{
+  const {c}=harness();
+  const render=input=>c.hxExecutiveRender_(c.hxExecutiveBriefingSnapshot_(input));
+  const old=render(weiInput);
+  for(const option of [null,{}, {...weiPreview,symbol:'GOLD'},
+    {...weiPreview,as_of_utc:'2026-12-12T12:59:59Z'}, {...weiPreview,as_of_utc:'2026-12-12T14:00:01Z'},
+    {...weiPreview,lines:['High: Friday\nFALSIFIED','Low: Monday']},
+    {...weiPreview,lines:['High: Friday','High: Sunday','Low: Monday']},
+    {...weiPreview,lines:['High: Friday','Low: Monday','Catalyst: https://example.test/private']},
+    {...weiPreview,lines:['Low: Monday']}]) {
+    const alternative=render({...weiInput,weeklyExtremePreview:option});
+    assert.equal(alternative.emailMessage,old.emailMessage);
+    assert.equal(alternative.telegramEditions[1],old.telegramEditions[1]);
+  }
+  const noSilver=render({...weiInput,rows:weiInput.rows.slice(1),weeklyExtremePreview:weiPreview});
+  assert.doesNotMatch(noSilver.emailMessage,new RegExp(weiTitle));
+});
+
+test('a full tactical preview keeps every old optional section and withholds the new block from both channels',()=>{
+  const {c}=harness();
+  const baseline=c.hxExecutiveBriefingSnapshot_(weiInput);
+  const empty=c.hxExecutiveRender_(baseline);
+  const remaining=3800-empty.telegramEditions[1].length;
+  baseline.shadow={gauges:['Existing optional context '+'.'.repeat(remaining-90)],latest:''};
+  const old=c.hxExecutiveRender_(baseline);
+  assert.match(old.telegramEditions[1],/Existing optional context/);
+  const withWei=c.hxExecutiveRender_({...baseline,weeklyExtremeLines:weiPreview.lines});
+  assert.equal(withWei.telegramEditions[1],old.telegramEditions[1]);
+  assert.equal(withWei.emailMessage,old.emailMessage);
+});
+
 test('definitive Edition II rejection can retry only II; stale regenerated text does not replace the frozen brief',()=>{
   const {c}=harness(), attempted=[];
   const first=c.hxExecutiveDailyPayload_(options,'full report',edits);
