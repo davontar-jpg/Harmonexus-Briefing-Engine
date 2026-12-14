@@ -1,7 +1,7 @@
 """Read-only V6 instrument timing, global directory, and chronological watch view."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html import escape
 from urllib.parse import urlencode
 
@@ -11,7 +11,7 @@ import streamlit as st
 from .terminal_visual import TOKENS, plotly_terminal_layout
 from .wei_publication import (
     PERIODS, SIDES, WEEKDAYS, catalyst_context, label_clock, primary_days, primary_timing, selected_period,
-    reviewed_watches, share, weekly_extreme, window_text,
+    reviewed_watches, share, timestamp, weekly_extreme, window_text,
 )
 
 
@@ -88,6 +88,15 @@ def _event_text(event):
     return f'{stamp:%a %b %d} · {stamp:%H:%M} ET · {name}'
 
 
+def watch_catalyst(row, now):
+    """Match the default reminder's release horizon, not the viewer's calendar day."""
+    week_end = row.start.date() + timedelta(days=(4-row.start.weekday())%7)
+    target = row.start.astimezone(timezone.utc) - timedelta(minutes=60)
+    cutoff = max(target, timestamp(now) or target)
+    return next((event for event in catalyst_context(row.symbol, cutoff)
+                 if row.start.date() <= event[1].date() <= week_end), None)
+
+
 def _recent_pattern(record):
     latest = record['periods'].get('13')
     middle = record['periods'].get('26')
@@ -123,7 +132,7 @@ def _briefing_cards(symbol, record, period, at, event_rows):
     if next_rows:
         earliest = next_rows[0]
         sides = ' / '.join(w.side.title() for w in next_rows if w.start == earliest.start and w.end == earliest.end)
-        watch = f'{sides} · {_eastern_window(earliest)} · {earliest.status}. Default Telegram target: {earliest.delivery}; delivery not verified here.'
+        watch = f'{sides} · {_eastern_window(earliest)} · {earliest.status}. Telegram target: {earliest.delivery}; delivery not verified here.'
     else:
         watch = 'Unavailable · A current provider-reviewed schedule is required.'
     event_markup = []
@@ -261,7 +270,7 @@ def directory_rows(registry, at, sort_by):
         record = weekly_extreme(symbol, as_of=at)
         period = selected_period(record) if record else None
         soon = next(iter(reviewed_watches(symbol, at)), None)
-        event = next(iter(catalyst_context(symbol, at)), None)
+        event = watch_catalyst(soon, at) if soon else next(iter(catalyst_context(symbol, at)), None)
         category = getattr(instrument, 'asset_class', None)
         asset = _ASSETS.get(category, category) if category else instrument.group
         summary = {side: _occurrence_summary(period['extremes'][side], period) if period else
@@ -330,7 +339,7 @@ def _watch_directory(registry, at):
     else:
         data = []
         for row in rows:
-            event = next(iter(catalyst_context(row.symbol, at)), None)
+            event = watch_catalyst(row, at)
             data.append([_link(row.symbol), _e(f'{row.side.title()} · {row.role}'), _e(_eastern_window(row)),
                          _e(share(row.count, row.denominator)), _e(_event_text(event) if event else 'Unavailable'),
                          _e(row.status), _e(row.delivery)])
