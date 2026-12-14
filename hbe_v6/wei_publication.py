@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
+import hashlib
 import json
 import re
 from urllib.parse import urlsplit
@@ -14,6 +15,7 @@ from .weekly_extremes import EASTERN
 
 
 PUBLICATION = Path(__file__).resolve().parents[1] / 'data' / 'research' / 'weekly-extreme-intelligence.json'
+REVIEWED_SCHEDULE = PUBLICATION.with_name('weekly-extreme-watch-schedule.json')
 SCHEMA = 'harmonexus.wei.publication.v1'
 WEEKDAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
 PERIODS = {'52': 'Latest 52 completed weeks', '26': 'Latest 26 completed weeks', '13': 'Latest 13 completed weeks',
@@ -221,6 +223,75 @@ class WatchWindow:
     delivery: str = 'Notification disabled'
 
 
+@lru_cache(maxsize=1)
+def load_reviewed_schedule():
+    """Exact source-parity gate for the same dated schedule compiled into Apps Script."""
+    try:
+        if REVIEWED_SCHEDULE.stat().st_size > 500_000 or PUBLICATION.stat().st_size > 10_000_000:
+            return {}
+        shared = json.loads(REVIEWED_SCHEDULE.read_text(encoding='utf-8'))
+        a, b = (timestamp(shared.get(key)) for key in ('publishedAt', 'validUntil'))
+        raw = load_publication()
+        if (shared.get('schema') != 'harmonexus.wei.watch.v1' or not a or not b or not a < b <= a+timedelta(days=16)
+            or a != timestamp(raw.get('as_of_utc')) or not isinstance(shared.get('windows'), list)
+            or len(shared['windows']) > 500 or
+            shared.get('sourceSha256') != hashlib.sha256(PUBLICATION.read_bytes()).hexdigest()):
+            return {}
+        for item in shared['windows']:
+            if not _reviewed_row_ok(raw, a, b, item):
+                return {}
+        return shared
+    except (AttributeError, IndexError, KeyError, OSError, TypeError, ValueError):
+        return {}
+
+
+def _reviewed_row_ok(packet, first, end, item):
+    record = packet['instruments'].get(item['symbol'])
+    if not record or record.get('context_only') or item['watchClass'] != 'historical' or item['side'] not in SIDES:
+        return False
+    period = selected_period(record)
+    stats = period['extremes'][item['side']]
+    if item['role'] == 'primary':
+        windows = primary_timing(stats)
+    elif item['role'] == 'secondary':
+        windows = stats['joint']
+    else:
+        return False
+    a, b = timestamp(item['start']), timestamp(item['end'])
+    if not a or not b or not first <= a < b <= end:
+        return False
+    local = a.astimezone(EASTERN)
+    week_end = local.date() + timedelta(days=(4-local.weekday())%7)
+    stop = b.astimezone(EASTERN)
+    clock_end = '24:00' if stop.date() > local.date() else stop.strftime('%H:%M')
+    return (local.date().isoformat() == item['localDate'] and week_end.isoformat() == item['week']
+            and WEEKDAYS[local.weekday()] == item['weekday'] and local.strftime('%H:%M') == item['startClock']
+            and clock_end == item['endClock'] and 2 <= item['count'] <= item['dayCount'] <= item['n']
+            and item['n'] == period['n'] and item['source'] == period['source'] and item['dayCount'] == stats['days'][local.weekday()]
+            and any((r['day'], r['start'], r['end'], r['count']) ==
+                    (item['weekday'], item['startClock'], item['endClock'], item['count']) for r in windows))
+
+
+def reviewed_watches(symbol, now, *, include_secondary=False, include_passed=False):
+    now = timestamp(now)
+    plan = load_reviewed_schedule()
+    if not now or not plan or not timestamp(plan['publishedAt']) <= now < timestamp(plan['validUntil']):
+        return ()
+    upcoming = []
+    for item in plan['windows']:
+        if item['symbol'] != symbol or (item['role'] == 'secondary' and not include_secondary):
+            continue
+        start, end = (timestamp(item[key]).astimezone(EASTERN) for key in ('start', 'end'))
+        if now >= end and not include_passed:
+            continue
+        state = 'Window passed' if end <= now else 'Currently developing' if start <= now else 'Upcoming'
+        role = 'Primary' if item['role'] == 'primary' else 'Optional secondary'
+        due = (start.astimezone(timezone.utc)-timedelta(minutes=60)).astimezone(EASTERN)
+        delivery = f'{due:%a %H:%M} ET (default)' if item['role'] == 'primary' else f'{due:%a %H:%M} ET if enabled'
+        upcoming.append(WatchWindow(symbol, item['side'], start, end, item['count'], item['n'], state, role, delivery))
+    return tuple(sorted(upcoming, key=lambda row: (row.start, row.side)))
+
+
 def _shape(now, row):
     local = now.astimezone(EASTERN)
     day = local.date() + timedelta(days=(WEEKDAYS.index(row['day']) - local.weekday()) % 7)
@@ -272,7 +343,7 @@ def briefing_lines(symbol='XAGUSD', *, as_of, catalysts=()):
             continue
         times = window_text(picks, include_day=len(days) > 1)
         lines.append(f"{side.title()}: {' / '.join(days)} | {times} ET")
-    if next_row := next(iter(watches(symbol, as_of)), None):
+    if next_row := next(iter(reviewed_watches(symbol, as_of)), None):
         lines.append(f"Next watch: {next_row.start:%a %b %d %H:%M}–{next_row.end:%H:%M} ET (historical)")
     if lines and (events := catalyst_context(symbol, as_of, catalysts)):
         title, at, _ = events[0]

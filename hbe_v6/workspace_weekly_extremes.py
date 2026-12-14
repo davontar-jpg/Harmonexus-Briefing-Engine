@@ -11,7 +11,7 @@ import streamlit as st
 from .terminal_visual import TOKENS, plotly_terminal_layout
 from .wei_publication import (
     PERIODS, SIDES, WEEKDAYS, catalyst_context, label_clock, primary_days, primary_timing, selected_period,
-    share, watches, weekly_extreme, window_text,
+    reviewed_watches, share, weekly_extreme, window_text,
 )
 
 
@@ -119,13 +119,13 @@ def _briefing_cards(symbol, record, period, at, event_rows):
         if stats['secondary']:
             alternative = stats['secondary'][0]
             samples.append(f"{side.title()} span: {window_text([alternative], include_day=True)} ET · {share(alternative['count'], period['n'])}")
-    next_rows = watches(symbol, at)
+    next_rows = reviewed_watches(symbol, at)
     if next_rows:
         earliest = next_rows[0]
         sides = ' / '.join(w.side.title() for w in next_rows if w.start == earliest.start and w.end == earliest.end)
-        watch = f'{sides} · {_eastern_window(earliest)} · {earliest.status} · {earliest.delivery}'
+        watch = f'{sides} · {_eastern_window(earliest)} · {earliest.status}. Default Telegram target: {earliest.delivery}; delivery not verified here.'
     else:
-        watch = 'Unavailable · A current eligible cohort is required for a dated reference.'
+        watch = 'Unavailable · A current provider-reviewed schedule is required.'
     event_markup = []
     for event in event_rows[:2]:
         body = _e(_event_text(event))
@@ -260,7 +260,7 @@ def directory_rows(registry, at, sort_by):
     for symbol, instrument in registry.items():
         record = weekly_extreme(symbol, as_of=at)
         period = selected_period(record) if record else None
-        soon = next(iter(watches(symbol, at)), None)
+        soon = next(iter(reviewed_watches(symbol, at)), None)
         event = next(iter(catalyst_context(symbol, at)), None)
         category = getattr(instrument, 'asset_class', None)
         asset = _ASSETS.get(category, category) if category else instrument.group
@@ -321,7 +321,9 @@ def _directory(registry, at):
 
 def _watch_directory(registry, at):
     past = st.checkbox('Include recently passed windows', key='wei_show_passed')
-    rows = sorted((row for symbol in registry for row in watches(symbol, at, include_passed=past)),
+    secondary = st.checkbox('Include optional secondary windows', key='wei_show_secondary')
+    rows = sorted((row for symbol in registry for row in reviewed_watches(symbol, at, include_passed=past,
+                                                                       include_secondary=secondary)),
                   key=lambda row: (row.start, row.symbol != 'XAGUSD', row.symbol, row.side))
     if not rows:
         st.html('<p class="hbe-wei-inspector" role="status">No upcoming timing reference is supported by current evidence.</p>')
@@ -329,12 +331,12 @@ def _watch_directory(registry, at):
         data = []
         for row in rows:
             event = next(iter(catalyst_context(row.symbol, at)), None)
-            data.append([_link(row.symbol), _e(row.side.title()), _e(_eastern_window(row)),
+            data.append([_link(row.symbol), _e(f'{row.side.title()} · {row.role}'), _e(_eastern_window(row)),
                          _e(share(row.count, row.denominator)), _e(_event_text(event) if event else 'Unavailable'),
                          _e(row.status), _e(row.delivery)])
         _table('Chronological extreme windows', ('Instrument', 'Watch', 'Eastern Time', 'Historical occurrence',
-               'Relevant catalyst', 'Window state', 'Notification state'), data)
-    st.caption('Upcoming / Currently developing / Window passed describe historical clock windows only. Holidays may change actual trading hours. Notification sent requires a verified delivery record; notifications are disabled for this candidate. A developing weekly extreme is not final.')
+               'Relevant catalyst', 'Window state', '60-minute reminder target'), data)
+    st.caption('Provider-reviewed historical windows, not forecasts. The dashboard shows the default lead policy, not private Telegram preferences, scheduler state or delivery receipts.')
 
 
 def render_weekly_directory(registry, *, now=None):

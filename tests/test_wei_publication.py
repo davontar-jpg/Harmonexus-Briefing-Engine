@@ -142,6 +142,31 @@ def test_briefing_uses_canonical_headlines_and_passive_historical_watch():
     assert wei.briefing_lines(as_of=AFTER_CLOSE) == (
         'High: Friday | 10:00–11:00 / 16:00–17:00 ET',
         'Low: Friday | 16:00–17:00 ET',
-        'Next watch: Sun Dec 13 18:00–19:00 ET (historical)',
+        'Next watch: Fri Dec 18 10:00–11:00 ET (historical)',
         'Catalyst: Tue Dec 15 08:30 ET | U.S. Producer Price Index (November 2026)',
     )
+
+
+def test_reviewed_dated_watches_share_source_with_dispatcher_and_do_not_roll_unreviewed_weeks():
+    schedule = wei.load_reviewed_schedule()
+    assert len(schedule['windows']) == 45
+    now = '2026-12-14T10:00:00-05:00'
+    silver = wei.reviewed_watches('XAGUSD', now)
+    assert [(row.side, row.start.hour, row.delivery) for row in silver] == [
+        ('high', 10, 'Fri 09:00 ET (default)'), ('high', 16, 'Fri 15:00 ET (default)'),
+        ('low', 16, 'Fri 15:00 ET (default)'),
+    ]
+    secondary = wei.reviewed_watches('XAGUSD', AFTER_CLOSE, include_secondary=True)
+    assert secondary[0].start.isoformat() == '2026-12-13T18:00:00-05:00'
+    assert secondary[0].role == 'Optional secondary'
+    assert wei.reviewed_watches('XAGUSD', '2026-12-19T00:00:00-05:00') == ()
+    assert wei.reviewed_watches('SPX500', now) == ()
+
+
+def test_schedule_rejects_timestamp_and_headline_mismatch(publication):
+    schedule = wei.load_reviewed_schedule()
+    a, b = [wei.timestamp(schedule[key]) for key in ('publishedAt', 'validUntil')]
+    row = next(row for row in schedule['windows'] if row['symbol'] == 'XAGUSD')
+    assert wei._reviewed_row_ok(publication, a, b, row)
+    assert not wei._reviewed_row_ok(publication, a, b, dict(row, count=row['count'] + 1))
+    assert not wei._reviewed_row_ok(publication, a, b, dict(row, week='2026-12-25'))
