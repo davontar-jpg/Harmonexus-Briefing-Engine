@@ -81,7 +81,10 @@ test('FRED Date-valued observations are ordered by time and date-formatted yield
   assert.ok(calls.length>0);assert.ok(Math.abs(calls[0][2]-.1)<.000001);
   assert.equal(calls[0][5].toISOString(),'2026-10-01T00:00:00.000Z');
 });
-test('daily per-recipient idempotency blocks duplicate and ambiguous sends',()=>{
+test('daily per-recipient idempotency blocks duplicate and ambiguous sends',t=>{
+  // Verify same-day replay behavior inside the unchanged 35-day retention window.
+  context.Date=class ReceiptClock extends Date { static now(){ return Date.parse('2026-11-01T15:00:00Z'); } };
+  t.after(()=>{delete context.Date;});
   const state={};let sends=0;
   context.PropertiesService={}; context.hxProps_=()=>({getProperty:k=>state[k],setProperty:(k,v)=>{state[k]=v},getProperties:()=>state,deleteProperty:k=>{delete state[k]}});
   context.Utilities={computeDigest:(_,s)=>s,base64EncodeWebSafe:s=>s,DigestAlgorithm:{SHA_256:'sha'}};

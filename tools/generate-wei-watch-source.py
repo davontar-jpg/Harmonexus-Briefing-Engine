@@ -204,14 +204,21 @@ def main(argv=None):
     output.add_argument('--write', action='store_true')
     output.add_argument('--check', action='store_true')
     output.add_argument('--summary', action='store_true')
+    output.add_argument('--dashboard-json', action='store_true', help='Write only the derived dashboard schedule.')
     args = parser.parse_args(argv)
     try:
         packet = project(args.canonical_root.resolve(), args.session_reviewed_through)
         generated = generated_source(packet)
+        dashboard = args.canonical_root.resolve() / 'data' / 'research' / 'weekly-extreme-watch-schedule.json'
+        schedule = json.dumps(packet, ensure_ascii=True, separators=(',', ':'), allow_nan=False) + '\n'
+        if args.dashboard_json:
+            dashboard.write_text(schedule, encoding='ascii', newline='\n')
         if args.write:
             SOURCE.write_text(generated, encoding='ascii', newline='\n')
         if args.check and SOURCE.read_text(encoding='ascii') != generated:
             raise ValueError('Generated source differs from the approved publication.')
+        if args.check and dashboard.exists() and dashboard.read_text(encoding='ascii') != schedule:
+            raise ValueError('Dashboard schedule differs from the Apps Script projection.')
         print(f"Canonical watch publication: {len(packet['windows'])} dated windows, {len(packet['patterns'])} profiles; expires {packet['validUntil']}.")
         return 0
     except (OSError, TypeError, ValueError, KeyError, ImportError) as exc:
