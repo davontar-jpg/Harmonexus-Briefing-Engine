@@ -7,7 +7,7 @@ import pytest
 
 from hbe_v6 import wei_publication as wei
 from hbe_v6.terminal_navigation import terminal_registry
-from hbe_v6.workspace_weekly_extremes import directory_rows, executive_markup, make_timing_chart
+from hbe_v6.workspace_weekly_extremes import directory_rows, executive_markup, make_timing_chart, watch_catalyst
 
 
 AFTER_CLOSE = '2026-12-12T06:00:00-05:00'
@@ -170,3 +170,11 @@ def test_schedule_rejects_timestamp_and_headline_mismatch(publication):
     assert wei._reviewed_row_ok(publication, a, b, row)
     assert not wei._reviewed_row_ok(publication, a, b, dict(row, count=row['count'] + 1))
     assert not wei._reviewed_row_ok(publication, a, b, dict(row, week='2026-12-25'))
+
+
+def test_watch_catalysts_match_the_notification_horizon_without_lookahead():
+    now = wei.timestamp(AFTER_CLOSE)
+    primary = wei.reviewed_watches('XAGUSD', now)[0]
+    optional = wei.reviewed_watches('XAGUSD', now, include_secondary=True)[0]
+    assert watch_catalyst(primary, now) is None  # Tuesday PPI has passed by the Friday target.
+    assert watch_catalyst(optional, now)[0] == 'U.S. Producer Price Index (November 2026)'
