@@ -5,11 +5,19 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {execFileSync} from 'node:child_process';
 
-const [sheetId, out, previous] = process.argv.slice(2);
+const [sheetId, out, previous, weiFlag, weiPath, ...extra] = process.argv.slice(2);
 if (!/^[A-Za-z0-9_-]{30,100}$/.test(sheetId || '') || !out || !/^[a-f\d]{40}$/.test(previous || ''))
   throw new Error('Pass the verified workbook ID, a private output directory, and the exact previous source commit.');
+if ((weiFlag && (weiFlag!=='--wei-preview' || !weiPath)) || extra.length)
+  throw new Error('The only optional input is --wei-preview <canonical generated projection>.');
 const dest=path.resolve(out), relative=path.relative(process.cwd(),dest);
 if (!relative.startsWith('..'+path.sep) && relative!=='..') throw new Error('Preview output must stay outside this Git checkout.');
+let weeklyExtremePreview=null;
+if (weiPath) {
+  const info=await fs.stat(weiPath);
+  if (!info.isFile() || info.size>4096) throw new Error('Canonical WEI projection is missing or exceeds the preview bound.');
+  weeklyExtremePreview=JSON.parse(await fs.readFile(weiPath,'utf8'));
+}
 
 async function liveSnapshot() {
   const cache=JSON.parse(await fs.readFile(path.join(os.homedir(),'.clasprc.json'),'utf8'));
@@ -80,10 +88,34 @@ async function context(commit) {
   return c;
 }
 const historical=await context(previous), ctx=await context();
+let baseline=null, candidate=null;
+if (weiPath) {
+  if (typeof ctx.hxExecutiveWeeklyPreviewLines_!=='function' ||
+      !ctx.hxExecutiveWeeklyPreviewLines_(weeklyExtremePreview,now).length)
+    throw new Error('Canonical WEI projection is stale or invalid. No preview written.');
+  const snapshot=ctx.hxExecutiveBriefingSnapshot_;
+  candidate=ctx.hxMorningMarketBriefingMessages_({});
+  ctx.hxExecutiveBriefingSnapshot_=input=>snapshot({...input,weeklyExtremePreview:null});
+  baseline=ctx.hxMorningMarketBriefingMessages_({});
+  ctx.hxExecutiveBriefingSnapshot_=input=>snapshot({...input,weeklyExtremePreview});
+}
 const old=historical.hxMorningMarketBriefingMessages_({});
 const fresh=ctx.hxMorningMarketBriefingMessages_({});
 if (!ctx.hxExecutiveEditionValid_(fresh.telegramEditions) || fresh.formatter!=='Executive Briefing V2' || !fresh.runtime_id.startsWith('HEL-035:'))
   throw new Error('Current source or rendering rejected. No preview written.');
+if (weiPath) {
+  const block=['WEEKLY EXTREME INTELLIGENCE'].concat(weeklyExtremePreview.lines).join('\n');
+  if (!fresh.telegramEditions[1].includes(block) || !fresh.emailMessage.includes(block))
+    throw new Error('The existing briefing budget cannot carry the canonical timing block in both previews. No preview written.');
+  if (fresh.emailMessage!==candidate.emailMessage ||
+      !fresh.telegramEditions.every((body,index)=>body===candidate.telegramEditions[index]))
+    throw new Error('Default builder and canonical WEI preview diverged. No preview written.');
+  const addition='\n\n'+ctx.hxBriefingDivider_()+'\n\n'+block;
+  if (fresh.telegramEditions[0]!==baseline.telegramEditions[0] ||
+      fresh.telegramEditions[1].replace(addition,'')!==baseline.telegramEditions[1] ||
+      fresh.emailMessage.replace(addition,'')!==baseline.emailMessage)
+    throw new Error('WEI preview changed existing briefing content. No preview written.');
+}
 const suppressed=ctx.sendProductionBriefingNotification({briefingText:fresh.emailMessage,emailMessage:fresh.emailMessage,
   telegramMessage:fresh.telegramMessage,telegramEditions:fresh.telegramEditions,dryRun:true,validationMode:true,suppressStateMutation:true,returnDetailed:true});
 if(suppressed[0]?.provider!=='DeliverySuppressed') throw new Error('Preview delivery gate failed.');
@@ -93,7 +125,8 @@ const artifacts={'telegram-edition-i.txt':fresh.telegramEditions[0],'telegram-ed
   'before-telegram.txt':old.telegramMessage,'before-email.txt':old.emailMessage};
 const metrics={renderedAt:now.toISOString(),runtime:fresh.runtime_id,telegramI:artifacts['telegram-edition-i.txt'].length,
   telegramII:artifacts['telegram-edition-ii.txt'].length,email:fresh.emailMessage.length,
-  previousTelegram:old.telegramMessage.length,previousEmail:old.emailMessage.length,delivery:'blocked; preview only'};
+  previousTelegram:old.telegramMessage.length,previousEmail:old.emailMessage.length,
+  ...(weiPath ? {weeklyTiming:'default builder equals exact canonical preview in both channels; existing content unchanged'} : {}),delivery:'blocked; preview only'};
 const sections=body=>body.split('\n').filter(x=>/^[A-Z][A-Z ’/:—&-.]{6,}$/.test(x.trim())).map(x=>x.trim()).join(' → ');
 artifacts['before-after.md']='# Executive Briefing V2 · actual workbook preview\n\n'+Object.entries(metrics).map(([k,v])=>'- '+k+': '+v).join('\n')+
   '\n\n## Section order\n\n- Before Telegram: '+sections(old.telegramMessage)+'\n- Edition I: '+sections(fresh.telegramEditions[0])+

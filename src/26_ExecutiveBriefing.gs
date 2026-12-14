@@ -183,6 +183,47 @@ function hxExecutiveArchive_(silver, day, weekday, hour, abnormal) {
     events:Object.entries(latest.events).map(([k,r])=>k+': '+r.eventsWithCompleteSession+' complete sessions; matched pre/post release windows are descriptive only.')};
 }
 
+function hxExecutiveWeeklyPreviewLines_(packet, now) {
+  // The same bounded handoff is used for generated release data and explicit no-send previews.
+  if (!packet || packet.schema!=='harmonexus.wei.briefing-preview.v1' || packet.symbol!=='XAGUSD' ||
+      typeof packet.as_of_utc!=='string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(packet.as_of_utc) ||
+      !Array.isArray(packet.lines) || packet.lines.length<2 || packet.lines.length>4) return [];
+  const age=now.getTime()-Date.parse(packet.as_of_utc);
+  if (!Number.isFinite(age) || age<0 || age>60*60000) return [];
+  const keys=['High:','Low:','Next watch:','Catalyst:'];
+  let previous=-1;
+  for(let i=0;i<packet.lines.length;i++) {
+    const line=packet.lines[i];
+    if (typeof line!=='string' || line.length>155 || line!==line.trim() ||
+        /[\u0000-\u001f\u007f-\u009f\u2028\u2029<>@]|(?:https?|file):\/\/|\b(?:bearer|credential|recipient|token)\b|\.secrets|[A-Za-z]:[\\/]/i.test(line)) return [];
+    const index=keys.findIndex(key=>line.startsWith(key+' ') && line.length>key.length+1);
+    if (index<0 || index<=previous || (i<2 && index!==i)) return [];
+    previous=index;
+  }
+  return packet.lines.slice();
+}
+
+function hxExecutiveWeeklyPublishedPacket_(now) {
+  if (typeof HX_WEI_EXECUTIVE_PROJECTION_==='undefined') return null;
+  const source=HX_WEI_EXECUTIVE_PROJECTION_, clock=now.getTime(), day=24*60*60000;
+  if (!source || source.schema!=='harmonexus.wei.briefing-source.v1' || source.symbol!=='XAGUSD' ||
+      !/^[a-f0-9]{64}$/.test(source.publication_sha256 || '') || !Array.isArray(source.intervals) ||
+      !source.intervals.length || source.intervals.length>80) return null;
+  const start=Date.parse(source.starts_at_utc), expiry=Date.parse(source.expires_at_utc);
+  if (!Number.isFinite(start) || !Number.isFinite(expiry) || !Number.isFinite(clock) ||
+      expiry<=start || expiry-start>15*day || clock<start || clock>=expiry) return null;
+  let previous=start-1, lines=null;
+  for (let index=0;index<source.intervals.length;index++) {
+    const row=source.intervals[index];
+    if (!Array.isArray(row) || row.length!==2 || !Array.isArray(row[1])) return null;
+    const current=Date.parse(row[0]);
+    if (!Number.isFinite(current) || (index===0 && current!==start) || current<=previous || current>=expiry) return null;
+    previous=current;
+    if (current<=clock) lines=row[1];
+  }
+  return {schema:'harmonexus.wei.briefing-preview.v1',symbol:source.symbol,as_of_utc:now.toISOString(),lines};
+}
+
 function hxExecutiveBriefingSnapshot_(input) {
   const now=input.now, asOf=now.toISOString(), day=hxExecutiveEt_(now,'yyyy-MM-dd'), time=hxExecutiveEt_(now,'HH:mm');
   const scores=hxNormalizeBriefingRows_(input.rows), macro=hxCrossAssetBriefingContext_(scores);
@@ -208,6 +249,8 @@ function hxExecutiveBriefingSnapshot_(input) {
   return {day,time,asOf,reference:input.runtime && input.runtime.runtime_id || 'Scores:'+asOf,
     sourceStamp:input.rows.reduce((v,r)=>{const t=r['As Of']; return t instanceof Date && !isNaN(t) && t.toISOString()>v ? t.toISOString() : v;},''),
     scores,macro,priority,changed,silver,dollar,structure,calendar,archive,monetary,shadow,relationships,auctionLines,
+    weeklyExtremeLines:silver ? hxExecutiveWeeklyPreviewLines_(Object.prototype.hasOwnProperty.call(input,'weeklyExtremePreview') ?
+      input.weeklyExtremePreview : hxExecutiveWeeklyPublishedPacket_(now),now) : [],
     liveProvider:currentAuction && currentAuction.provider};
 }
 
@@ -278,8 +321,11 @@ function hxExecutiveRender_(model) {
   const reminder='Quod acquisitum est, custodi.\nProtect what has been gained.';
   const global=[regime,monetary,drivers,consensus,challenge,changes,priorities,calendar,cio];
   const tac=[tactical,week,range,trend,session,auction,gauges];
+  const weeklyTiming=h('WEEKLY EXTREME INTELLIGENCE',model.weeklyExtremeLines);
+  // Append after existing optional sections so the new context cannot displace prior material.
   const tg1=hxExecutiveTelegram_([title+'\n\nGLOBAL MARKET INTELLIGENCE · EDITION I OF II'],global,['Continued in Edition II — Tactical Market Intelligence.']);
-  const tg2=hxExecutiveTelegram_(['HARMONEXUS\nTACTICAL MARKET INTELLIGENCE · EDITION II OF II\n'+date],tac,[reminder,'Full institutional analysis is provided by email.']);
+  const tg2=hxExecutiveTelegram_(['HARMONEXUS\nTACTICAL MARKET INTELLIGENCE · EDITION II OF II\n'+date],tac.concat([weeklyTiming]),[reminder,'Full institutional analysis is provided by email.']);
+  const sharedTiming=weeklyTiming.lines.length && tg2.includes('\n'+weeklyTiming.title+'\n') ? weeklyTiming : h(weeklyTiming.title,[]);
 
   const relation=model.relationships;
   const details=relation && relation.macroConsensus && relation.macroConsensus.evaluated>0 ?
@@ -297,7 +343,7 @@ function hxExecutiveRender_(model) {
     h('WEEKLY EXTREMES & RANGE BASELINES',a?[a.fullWeek,...a.range,'Historical baselines; current daily/weekly completion is unverified. Archive reference: '+a.sha256.slice(0,12)+'.']:[]),
     trend,
     h('SESSION EXPANSION & EVENT PATHS',(live?live.sessions:[]).concat(a?[a.fullSession,...a.events]:[])),
-    h('AUCTION REQUIREMENT',live&&live.structure.length?live.structure:sr&&sr.eligible?hxExecutiveStructureLines_(sr,true):auction.lines),gauges,
+    h('AUCTION REQUIREMENT',live&&live.structure.length?live.structure:sr&&sr.eligible?hxExecutiveStructureLines_(sr,true):auction.lines),gauges,sharedTiming,
     changes,h('HISTORICAL SEASONAL CONTEXT',season),cio,h('OPERATOR DISCIPLINE',[reminder])],
     ['Decision support only. No trade execution.','Historical evidence: https://harmonexus-briefing-engine-ve6g9fnnnzsqsubtbwc5yt.streamlit.app/ → Instrument Lab → XAGUSD']);
   return {briefing:long,emailMessage:long,telegramMessage:tg1,telegramEditions:[tg1,tg2],runtime_id:model.reference,dailyKey:model.day,

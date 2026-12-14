@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
-function harness() {
+function harness({weekly=true}={}) {
   const p=new Map(), logs=[];
   const props={getProperty:k=>p.get(k)||null,setProperty:(k,v)=>p.set(k,v),
     setProperties:o=>Object.entries(o).forEach(([k,v])=>p.set(k,v)),getProperties:()=>Object.fromEntries(p),deleteProperty:k=>p.delete(k)};
@@ -13,7 +13,8 @@ function harness() {
     DigestAlgorithm:{SHA_256:'SHA_256'},computeDigest:(alg,v)=>createHash('sha256').update(v).digest(),base64EncodeWebSafe:b=>b.toString('base64url')
   }});
   for(const f of ['00_Config','01_Utils','03_Scoring','04_AI','05_Notifications','10_RelationshipEngines','11_MarketCalendarWatch',
-    '24_IntelligenceRefinement','25_ExecutiveArchive','26_ExecutiveBriefing','27_ExecutiveDelivery'])
+    '24_IntelligenceRefinement','25_ExecutiveArchive','26_ExecutiveBriefing','27_ExecutiveDelivery',
+    ...(weekly ? ['31_WeeklyExtremePublication'] : [])])
     vm.runInContext(readFileSync('src/'+f+'.gs','utf8'),ctx,{filename:f});
   ctx.hxNotificationLogEvent_=(...args)=>logs.push(args);
   return {c:ctx,p,logs};
@@ -90,6 +91,88 @@ test('Telegram and email share one executive point block with no duplicate trail
   assert.doesNotMatch(result.emailMessage,/Yield divergence; Yield divergence/);
   assert.equal(c.hxExecutiveTelegram_([], [{title:'CONSENSUS &amp; ROTATION',lines:['verified'],required:true}]),'CONSENSUS & ROTATION\nverified');
   assert.ok(c.hxExecutiveEditionValid_(result.telegramEditions));
+});
+
+const weiTitle='WEEKLY EXTREME INTELLIGENCE';
+const weiNow=new Date('2026-12-12T14:00:00Z');
+const weiPreview={schema:'harmonexus.wei.briefing-preview.v1',symbol:'XAGUSD',as_of_utc:weiNow.toISOString(),lines:[
+  'High: Friday | 10:00–11:00 ET','Low: Friday | 16:00–17:00 ET',
+  'Next watch: Sunday 18:00–19:00 ET','Catalyst: U.S. Producer Price Index · Tuesday 08:30 ET']};
+const weiInput={rows:[row('XAGUSD','Bullish',5.7),row('DXY','Bearish',4,'fx')],structure:[],runtime:null,fred:[],now:weiNow};
+
+test('canonical candidate timing is one shared tactical Telegram and email block; existing content is byte-identical',()=>{
+  const {c,p}=harness();
+  const old=c.hxExecutiveRender_(c.hxExecutiveBriefingSnapshot_({...weiInput,weeklyExtremePreview:null}));
+  const result=c.hxExecutiveRender_(c.hxExecutiveBriefingSnapshot_({...weiInput,weeklyExtremePreview:weiPreview}));
+  const block=[weiTitle,...weiPreview.lines].join('\n');
+  const insertion='\n\n'+c.hxBriefingDivider_()+'\n\n'+block;
+  assert.equal(result.telegramEditions[0],old.telegramEditions[0]);
+  for(const [before,after] of [[old.telegramEditions[1],result.telegramEditions[1]],[old.emailMessage,result.emailMessage]]) {
+    assert.equal(after.split(weiTitle).length,2);
+    assert.equal(after.replace(insertion,''),before);
+  }
+  assert.ok(c.hxExecutiveEditionValid_(result.telegramEditions));
+  c.hxExecutiveSendTelegram_=()=>assert.fail('A preview must never attempt Telegram');
+  c.hxSendEmail_=()=>assert.fail('A preview must never attempt email');
+  const before=[...p.entries()];
+  const suppressed=c.sendProductionBriefingNotification({briefingText:result.emailMessage,telegramEditions:result.telegramEditions,
+    dryRun:true,validationMode:true,suppressStateMutation:true,returnDetailed:true});
+  assert.equal(suppressed[0].provider,'DeliverySuppressed');
+  assert.deepEqual([...p.entries()],before);
+});
+
+test('the V2 preview omits non-Silver, stale, future, duplicated, injected and malformed timing',()=>{
+  const {c}=harness();
+  const render=input=>c.hxExecutiveRender_(c.hxExecutiveBriefingSnapshot_(input));
+  const old=render({...weiInput,weeklyExtremePreview:null});
+  for(const option of [null,{}, {...weiPreview,symbol:'GOLD'},
+    {...weiPreview,as_of_utc:'2026-12-12T12:59:59Z'}, {...weiPreview,as_of_utc:'2026-12-12T14:00:01Z'},
+    {...weiPreview,lines:['High: Friday\nFALSIFIED','Low: Monday']},
+    {...weiPreview,lines:['High: Friday','High: Sunday','Low: Monday']},
+    {...weiPreview,lines:['High: Friday','Low: Monday','Catalyst: https://example.test/private']},
+    {...weiPreview,lines:['Low: Monday']}]) {
+    const alternative=render({...weiInput,weeklyExtremePreview:option});
+    assert.equal(alternative.emailMessage,old.emailMessage);
+    assert.equal(alternative.telegramEditions[1],old.telegramEditions[1]);
+  }
+  const noSilver=render({...weiInput,rows:weiInput.rows.slice(1),weeklyExtremePreview:weiPreview});
+  assert.doesNotMatch(noSilver.emailMessage,new RegExp(weiTitle));
+});
+
+test('a full tactical preview keeps every old optional section and withholds the new block from both channels',()=>{
+  const {c}=harness();
+  const baseline=c.hxExecutiveBriefingSnapshot_({...weiInput,weeklyExtremePreview:null});
+  const empty=c.hxExecutiveRender_(baseline);
+  const remaining=3800-empty.telegramEditions[1].length;
+  baseline.shadow={gauges:['Existing optional context '+'.'.repeat(remaining-90)],latest:''};
+  const old=c.hxExecutiveRender_(baseline);
+  assert.match(old.telegramEditions[1],/Existing optional context/);
+  const withWei=c.hxExecutiveRender_({...baseline,weeklyExtremeLines:weiPreview.lines});
+  assert.equal(withWei.telegramEditions[1],old.telegramEditions[1]);
+  assert.equal(withWei.emailMessage,old.emailMessage);
+});
+
+test('the existing shared V2 builder defaults to generated canonical data with a bounded release lease',()=>{
+  const {c,p}=harness(), release=vm.runInContext('HX_WEI_EXECUTIVE_PROJECTION_',c);
+  const start=new Date(release.starts_at_utc), expiry=new Date(release.expires_at_utc);
+  const render=(now,override={})=>c.hxExecutiveRender_(c.hxExecutiveBriefingSnapshot_({...weiInput,now,...override}));
+  for(const [at,expected] of release.intervals) {
+    const now=new Date(at), before=render(now,{weeklyExtremePreview:null}), after=render(now);
+    const block=[weiTitle,...expected].join('\n');
+    const addition='\n\n'+c.hxBriefingDivider_()+'\n\n'+block;
+    assert.equal(after.telegramEditions[0],before.telegramEditions[0]);
+    assert.match(after.telegramEditions[1],new RegExp(weiTitle));
+    assert.ok(after.telegramEditions[1].includes(block) && after.emailMessage.includes(block));
+    assert.equal(after.telegramEditions[1].replace(addition,''),before.telegramEditions[1]);
+    assert.equal(after.emailMessage.replace(addition,''),before.emailMessage);
+  }
+  assert.equal(p.size,0,'no persistent Properties access or write is required to resolve timing');
+  assert.equal(c.hxExecutiveWeeklyPublishedPacket_(new Date(start.getTime()-1)),null);
+  assert.ok(c.hxExecutiveWeeklyPublishedPacket_(new Date(expiry.getTime()-1)));
+  assert.equal(c.hxExecutiveWeeklyPublishedPacket_(expiry),null);
+  const headWithout=harness({weekly:false}).c;
+  assert.equal(headWithout.hxExecutiveWeeklyPublishedPacket_(start),null);
+  assert.doesNotMatch(render(start,{rows:weiInput.rows.slice(1)}).emailMessage,new RegExp(weiTitle));
 });
 
 test('definitive Edition II rejection can retry only II; stale regenerated text does not replace the frozen brief',()=>{
