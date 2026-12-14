@@ -18,6 +18,8 @@ const ENTRIES={preview:'previewWeeklyExtremeWatch',inspect:'inspectWeeklyExtreme
   activate:'enableWeeklyExtremeWatch',deactivate:'disableWeeklyExtremeWatch'};
 const SAFE_STATUS=new Set(['disabled','enabled','publication_missing_or_expired','uninstalled_or_conflicting_trigger']);
 const SAFE_RECEIPTS=new Set(['claimed','accepted','retry','rejected','ambiguous','expired']);
+const SAFE_SCAN=new Set(['disabled','idle','publication_ready','no_current_publication','lock_busy',
+  'telegram_unavailable','evaluated','dry_run','execution_failed_safe']);
 const MESSAGES={sync:'source synchronization',activate:'watch activation',deactivate:'watch deactivation',rollback:'source rollback'};
 
 const own=(obj,key)=>Object.hasOwn(obj||{},key);
@@ -108,8 +110,11 @@ function stateResult(value) {
   const {state,managedTriggerCount,registered,telegramConfigured,cadenceMinutes,timezone}=value;
   const last=value.latestReceipt;
   const latestReceipt=SAFE_RECEIPTS.has(last?.state)&&Number.isFinite(timeValue(last?.at))?{state:last.state,at:last.at}:null;
+  const scan=value.lastScan;
+  const lastScheduledScan=SAFE_SCAN.has(scan?.state)&&Number.isFinite(timeValue(scan?.at))?
+    {state:scan.state,at:new Date(timeValue(scan.at)).toISOString()}:null;
   return {state,managedTriggerCount,registered,telegramConfigured,cadenceMinutes,timezone,enabled:value.config.enabled,
-    latestReceipt,sent:false};
+    latestReceipt,lastScheduledScan,sent:false};
 }
 
 export async function release({mode,candidateSha,base,candidate,binding,approved},api) {

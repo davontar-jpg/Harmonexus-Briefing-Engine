@@ -61,6 +61,16 @@ test('preflight and verification are read-only and reject unexplained drift',asy
   assert.deepEqual(wrong.actions,[]);
 });
 
+test('owner inspection reports a redacted scheduled scan separately from delivery',async()=>{
+  const m=mock(next,{invoke:async()=>({...status,lastScan:{state:'publication_ready',at:now,
+    triggerUid:'private-trigger'},latestReceipt:null})});
+  const {status:read}=await release(args('inspect',false),m.api);
+  assert.deepEqual(read.lastScheduledScan,{state:'publication_ready',at:'2026-12-14T10:00:00.000Z'});
+  assert.equal(read.latestReceipt,null);
+  assert.equal(read.sent,false);
+  assert.doesNotMatch(JSON.stringify(read),/private-trigger|triggerUid/);
+});
+
 test('sync backs up exact bytes, rejects expiry and changes nothing unrelated; rollback restores those exact bytes',async()=>{
   const remote=base.map(file=>({...file,source:file.source.replace(/\n/g,'\r\n')}));
   const m=mock(remote);
