@@ -10,6 +10,7 @@ DESTINATIONS = {
     "radar": "Opportunity Radar",
     "instrument": "Instrument Intelligence",
     "compare": "Comparative Intelligence",
+    "structural": "Structural Timing Directory",
     "weekly-extremes": "Weekly Extreme Directory",
     "archive": "Intelligence Archive",
     "cio": "Personal CIO Workspace",

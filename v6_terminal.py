@@ -302,6 +302,8 @@ def main(*, hosted=False):
     with st.container(key="hbe_terminal_body"):
         if route == "instrument":
             if symbol in references:
+                from hbe_v6.workspace_structural import render_structural
+                render_structural(symbol, runtime=source.runtime)
                 render_reference_workspace(references[symbol])
                 from hbe_v6.workspace_weekly_extremes import render_weekly_instrument
                 render_weekly_instrument(symbol)
@@ -319,6 +321,9 @@ def main(*, hosted=False):
             favorite = symbol in st.session_state[FAVORITE_KEY]
             st.button(f"{'Remove from' if favorite else 'Add to'} favorites · {symbol}",
                       key="hbe_toggle_favorite", on_click=_toggle_favorite)
+        elif route == "structural":
+            from hbe_v6.workspace_structural import directory
+            directory(terminal_registry(), source.runtime)
         elif route == "weekly-extremes":
             from hbe_v6.workspace_weekly_extremes import render_weekly_directory
             render_weekly_directory(terminal_registry())

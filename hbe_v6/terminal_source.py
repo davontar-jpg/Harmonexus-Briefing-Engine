@@ -20,7 +20,7 @@ FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "v6_inte
 SCENARIOS = frozenset({"base", "stale", "failure", "empty"})
 SOURCE_REFRESH_SECONDS = 300
 _TRACKED_FRAMES = ("Instrument_Scores", "HEL_035_Runtime", "Score_History",
-                   "FRED_Raw", "CFTC_Raw", "Relationship_Cache", "Structure")
+                   "FRED_Raw", "CFTC_Raw", "Relationship_Cache", "Structure", "WSAI_Publication")
 
 
 @dataclass(frozen=True)
@@ -150,6 +150,8 @@ def acquire_source(fixture: str | None = None, *, now: datetime | None = None) -
                 runtime = decode_hel035(runtime_frame.to_dict(orient="records")) if runtime_frame is not None else None
             except RuntimeContractError:
                 runtime = None
+            if "WSAI_Publication" in frames and not frames["WSAI_Publication"].empty:
+                runtime={**(runtime or {}), "wsai_release":frames["WSAI_Publication"].iloc[0].to_dict()}
             workspace_frames = {name: frames[name] for name in
                                 ("Instrument_Scores", "FRED_Raw", "CFTC_Raw", "Relationship_Cache", "Structure")
                                 if name in frames}

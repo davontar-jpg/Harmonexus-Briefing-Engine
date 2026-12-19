@@ -45,6 +45,7 @@ def terminal_styles() -> str:
     """Generate the same CSS payload across reruns without re-reading disk."""
     declarations = ";\n".join(f" --hbe-{name}: {value}" for name, value in TOKENS.items())
     sheet = Path(__file__).with_name("terminal.css").read_text(encoding="utf-8")
+    sheet += "\n" + Path(__file__).with_name("structural.css").read_text(encoding="utf-8")
     return f".stApp {{\n{declarations};\n}}\n{sheet}"
 
 
