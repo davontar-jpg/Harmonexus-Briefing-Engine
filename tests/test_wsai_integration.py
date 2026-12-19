@@ -15,6 +15,17 @@ NOW = datetime(2026,12,18,19,tzinfo=ui.ET)
 ENTRY = Path(__file__).resolve().parents[1] / 'v6_terminal.py'
 
 
+def test_evening_rotation_requires_the_following_approved_session():
+    now=datetime(2026,12,21,19,tzinfo=ui.ET)
+    state=dict(long='balance',as_of=now.isoformat())
+    session=dict(open='2026-12-21T18:00:00-05:00',close='2026-12-22T17:00:00-05:00',
+                 closed=False,holidayReviewed=True)
+    row={**AG,'approvedSessions':[session]}
+    assert 'Mon Dec 21' in ui.inspection(row,state,now)
+    session['holidayReviewed']=False
+    assert ui.inspection(row,state,now)=='No reviewed window'
+
+
 def test_projection_matches_private_source_where_available():
     if not (ENTRY.parent/'wsai/acceptance2.py').exists():
         pytest.skip('Private research package lives only on the research workstation')

@@ -52,7 +52,8 @@ def current(runtime):
         book=base['book']
         r=book['instruments'][sym]
         latest={**r,**{k:delta[k] for k in ('snapshot','balance','patterns','weeks','recent','through')},
-                'revision':release['Revision'],'calendarHold':not delta['sessions']}
+                'revision':release['Revision'],'calendarHold':not delta['sessions'],
+                'approvedSessions':delta['sessions'],'reviewRequired':delta['reviewRequired']}
         latest.pop('inspection',None)
         maps={**base['maps'][sym],'By horizon':delta['grid']}
         return {**base,'book':{**book,'instruments':{**book['instruments'],sym:latest}},
@@ -123,6 +124,12 @@ def inspection(row,state,now,h='24h'):
             if day.strftime('%A')!=w['day']:
                 continue
             start=datetime.combine(day,datetime.min.time(),ET)+timedelta(hours=w['start'])
+            if 'approvedSessions' in row and not any(
+                s.get('holidayReviewed') is True and s.get('closed') is False
+                and datetime.fromisoformat(s['open'])<=start
+                and start+timedelta(hours=4)<=datetime.fromisoformat(s['close'])
+                for s in row['approvedSessions']):
+                continue
             if start>now:
                 return start.strftime('%a %b %d')+' · '+clock(w)+' · conditional'
     return 'No reviewed window'
@@ -307,6 +314,8 @@ def render_structural(sym,events=(),runtime=None,now=None):
         st.caption('Research through '+row.get('through',data['book']['through'])+' · Original Tuesday vs Wednesday comparison: Tuesday led at 24H; Wednesday persisted more often at 3, 5, 10 and 20 sessions. Neither showed a reliable predictive edge.')
         if row.get('revision'):
             st.caption('Weekly edition '+row['revision'][:12]+' · Next inspection requires fresh evidence and reviewed sessions.')
+            if row.get('reviewRequired'):
+                st.caption('Provider hours pending · '+', '.join(row['reviewRequired'])+' · No windows across unverified closures.')
     state,live=context(sym,row,now,runtime)
     st.html(summary(row,h,state,live,now,events))
     with st.expander('Supporting Research & Validation',key='wsai_research_'+sym,on_change='rerun') as details:

@@ -139,19 +139,30 @@ def build():
     upcoming=through+7*DAY
     risks=_session_risks(upcoming)
     # Never infer a broker holiday from an exchange or from missing candles.
-    intervals=[] if risks else [dict(date=str(s.trading_date),open=s.start.isoformat(),close=s.end.isoformat(),
-        closed=False,holidayReviewed=True) for s in plan_for_friday(upcoming).intervals]
+    # Only the ordinary prefix is eligible. No inference across a possible closure.
+    intervals=[dict(date=str(s.trading_date),open=s.start.isoformat(),close=s.end.isoformat(),
+        closed=False,holidayReviewed=True) for s in plan_for_friday(upcoming).intervals
+        if not risks or s.trading_date<min(risks)]
+    # Reuse the sealed quote grid, including confirmed short sessions. No prices leave the ledger.
+    prior=[]
+    for b in bars[-20*23:]:
+        if not prior or prior[-1]['date']!=b['session']:
+            prior.append(dict(date=b['session'],open=stamp(b['t']).isoformat(),historical=True,closed=False))
+        prior[-1]['close']=stamp(b['end']).isoformat()
+    prior=prior[-20:]
+    if len(prior)!=20 or prior[-1]['date']!=str(through):
+        raise ValueError('Incomplete structural context calendar')
     package=dict(schema='wsai.week.v1',base=SHA,through=str(through),chain=previous,
         candidates=data['counts']['candidates'],episodes=len(legs),weeks=len(data['weeks']),snapshot=state,
         patterns=profiles,grid=grids,recent=recent,balance=rotation_data,calendarSource=CONTRACT,
-        sessions=intervals,reviewRequired=sorted(map(str,risks)))
+        sessions=intervals,historical=prior,reviewRequired=sorted(map(str,risks)))
     guard(package,old)
     raw=encode(package)
     record=base64.b64encode(gzip.compress(raw,mtime=0)).decode()
     if len(record)>46000:
         raise ValueError('Publication too large')
     output=dict(revision=digest(raw),blob=record)
-    save(STATE/f'{through}-derived.json',output)
+    save(STATE/f'{through}-{output["revision"]}-derived.json',output)
     target=STATE/'ready.json'
     temp=target.with_suffix('.tmp')
     if temp.is_symlink() or target.is_symlink():
