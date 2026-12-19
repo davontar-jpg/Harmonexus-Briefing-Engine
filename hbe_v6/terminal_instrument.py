@@ -452,6 +452,8 @@ def render_instrument(snapshot: InstrumentIntelligence, *, universe=None, runtim
     item = enrich_workspace(snapshot, runtime=runtime, structure_rows=structure)
     macro = build_workspace_macro(item, universe or {symbol: item}, runtime=runtime, frames=frames)
     st.html(_identity(item, macro.market_reading))
+    from .workspace_structural import render_structural
+    render_structural(symbol, calendar_markers(macro), runtime)
     render_weekly_instrument(symbol, calendar_markers(macro))
     st.html('<p class="hx-tab-hint">Swipe the analytical views, or use arrow keys to move between tabs.</p>')
     divisions = st.session_state.get("hbe_workspace_divisions", {})

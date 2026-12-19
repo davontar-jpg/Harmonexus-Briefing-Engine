@@ -1,0 +1,20 @@
+.anchors-head,[class*="st-key-wsai_"] {scroll-margin-top:4.5rem}
+.anchors-head h2 {border-top:1px solid var(--hbe-strong-rule);padding-top:1rem!important;color:var(--hbe-identity);font:clamp(1.55rem,3vw,2.35rem)/1.12 var(--hbe-editorial)}
+[class*="st-key-hbe_wei_workspace_"] .hbe-wei-unit h2 {font-size:1.45rem}
+.anchors dl {padding-left:0!important}
+[class*="st-key-wsai_h_"] button {min-height:44px}
+.anchors {background:var(--hbe-graphite);border:1px solid var(--hbe-rule);padding:.65rem 1rem;font-variant-numeric:tabular-nums}
+.anchors-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2rem;margin:.7rem 0}
+.anchors article {border-top:2px solid var(--direction);padding-top:.65rem;min-width:0}
+.anchors .bullish {--direction:var(--hbe-bullish)}
+.anchors .bearish {--direction:var(--hbe-bearish)}
+.anchors b {font:600 .72rem var(--hbe-sans);text-transform:uppercase;letter-spacing:.09em;color:var(--direction,var(--hbe-identity));margin-right:.55rem}
+.anchors article h3 {font:1.85rem var(--hbe-editorial);margin:.45rem 0;padding:0;color:var(--hbe-text)}
+.anchors h3 span {font:500 1.1rem var(--hbe-mono);white-space:nowrap}
+.anchors p,.anchors small,.anchors-range {font: .84rem/1.52 var(--hbe-sans);color:var(--hbe-muted);margin:.32rem 0}
+.anchors dl {display:grid;grid-template-columns:1fr 1fr;gap:.5rem .8rem;margin:.65rem 0}
+.anchors dl div {display:flex;justify-content:space-between;gap:.25rem;flex-wrap:wrap;border-bottom:1px solid var(--hbe-rule);padding-bottom:.24rem}
+.anchors dt {font: .8rem var(--hbe-sans);color:var(--hbe-muted)}
+.anchors dd {font: .9rem var(--hbe-mono);color:var(--hbe-text);margin:0}
+.anchors-range {padding:.6rem 0;border-block:1px solid var(--hbe-rule);color:var(--hbe-text)}
+@media(max-width:820px){.anchors-grid{grid-template-columns:1fr}.anchors{padding:.5rem .8rem}.anchors article h3 span{display:block;margin-top:.15rem}.anchors dl div{flex-direction:column}}
