@@ -35,12 +35,17 @@ function hxWsaiCheckWeek_(v,book) {
       !hxWeiDate_(v.through)||v.snapshot.as_of.slice(0,10)!==v.through ||
       !['balance','mixed','bullish','bearish'].includes(v.snapshot.long)||
       !Array.isArray(v.sessions)||!Array.isArray(v.reviewRequired)||
-      (v.sessions.length && v.reviewRequired.length)||
+      v.reviewRequired.some(day=>!hxWeiDate_(day)||Date.parse(day)<=Date.parse(v.through)||
+          Date.parse(day)>Date.parse(v.through)+604800000)||
       !/^https:\/\/support\.fxopen\.com\//.test(v.calendarSource)) throw Error('Unverified structural edition');
-  if (v.sessions.length && (v.sessions.length!==5 || v.sessions.some((s,i)=>{
+  if (v.sessions.length && (v.sessions.length>5 || (!v.reviewRequired.length && v.sessions.length!==5) ||
+      v.historical?.length!==20 || v.historical.some((s,i)=>
+        !hxWeiDate_(s.date)||!s.historical||s.closed!==false||!(Date.parse(s.close)>Date.parse(s.open))||
+        (i>0 && Date.parse(s.open)<=Date.parse(v.historical[i-1].close))||
+        (i===19 && Date.parse(s.close)!==Date.parse(v.snapshot.as_of))) || v.sessions.some((s,i)=>{
     const day=new Date(Date.parse(v.through)+(i+3)*86400000).toISOString().slice(0,10);
     const prior=new Date(Date.parse(day)-86400000).toISOString().slice(0,10);
-    return s.date!==day || s.closed!==false || s.holidayReviewed!==true ||
+    return s.date!==day || v.reviewRequired.some(d=>d<=day) || s.closed!==false || s.holidayReviewed!==true ||
       Date.parse(s.open)!==hxAuctionOffsetTime_(prior,'18:00','America/New_York') ||
       Date.parse(s.close)!==hxAuctionOffsetTime_(day,'17:00','America/New_York');
   }))) throw Error('Unreviewed session inventory');
@@ -67,7 +72,7 @@ function hxWsaiBook_() {
   if (release.source!==revision) throw Error('Structural edition not committed');
   const v=hxWsaiDecode_(revision,body);
   Object.assign(book.instruments.XAGUSD,{patterns:v.patterns,balance:v.balance,snapshot:v.snapshot,weeks:v.weeks});
-  return {...book,through:v.through,source:revision,sessions:v.sessions,calendarSource:v.calendarSource};
+  return {...book,through:v.through,source:revision,sessions:v.sessions,historical:v.historical,calendarSource:v.calendarSource};
 }
 
 /** Owner only, data promotion only. No arbitrary sheet, source edit, schedule change, or delivery. */

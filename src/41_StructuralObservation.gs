@@ -37,7 +37,8 @@ function hxWsaiClosed_(bars,slots,end) {
         !Number.isFinite(start) || !(stop>start&&stop-start<=24*H))
       throw Error('Session not reviewed');
     for (let t=start;t<Math.min(stop,end);t+=H) {
-      if (closed[i]?.t!==t || closed[i].end>stop) throw Error('Missing or unaligned interval');
+      // A sealed early close may land inside the final native H1 bucket. Never extend a live session.
+      if (closed[i]?.t!==t || (closed[i].end>stop && s.historical!==true)) throw Error('Missing or unaligned interval');
       part.push({...closed[i++],session:s.date,open:start});
     }
     all.push(...part);
@@ -76,20 +77,7 @@ function hxWsaiRefresh_(deps,book,lease,now) {
     return true;
   })) return;
   try {
-    // Preceding full standard sessions only. Any unexpected closure or partial session fails closed.
-    const slots=book.sessions.slice();
-    let day=Date.parse(book.through+'T12:00:00Z');
-    while (slots.length<book.sessions.length+20) {
-      const d=new Date(day), date=d.toISOString().slice(0,10);
-      if (d.getUTCDay()>0&&d.getUTCDay()<6) {
-        const prior=new Date(day-86400000).toISOString().slice(0,10);
-        const start=hxAuctionOffsetTime_(prior,'18:00','America/New_York');
-        const finish=hxAuctionOffsetTime_(date,'17:00','America/New_York');
-        slots.unshift({date,open:new Date(start).toISOString(),close:new Date(finish).toISOString(),
-          historical:true,closed:false});
-      }
-      day-=86400000;
-    }
+    const slots=book.historical.concat(book.sessions);
     const start=Date.parse(slots[0].open), split=Date.parse(slots[10].open);
     const cache=CacheService.getScriptCache(),cacheKey='structural-'+book.source;
     const past=cache.get(cacheKey);

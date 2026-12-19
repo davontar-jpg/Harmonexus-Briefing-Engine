@@ -28,6 +28,10 @@ test('hourly windows require complete closed bars; weekly boundary and unfinishe
   const v=c.hxWsaiClosed_([...bars,{t:end,end:end+H,c:100}],slots,end);
   assert.equal(v.long,'balance');
   assert.equal(v.bar.end,end);
+  slots[2].close=new Date(Date.parse(slots[2].close)-15*60000).toISOString();
+  assert.throws(()=>c.hxWsaiClosed_(bars,slots,end));
+  slots[2].historical=true;
+  assert.equal(c.hxWsaiClosed_(bars,slots,end).long,'balance');
   assert.throws(()=>c.hxWsaiClosed_(bars.slice(1),slots,end));
   slots.at(-1).holidayReviewed=false;
   assert.throws(()=>c.hxWsaiClosed_(bars,slots,end));

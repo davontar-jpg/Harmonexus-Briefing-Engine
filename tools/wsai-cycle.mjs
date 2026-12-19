@@ -16,7 +16,7 @@ function record(state,details={}) {
 }
 try {
   if(!['check','publish'].includes(mode)||!process.argv[3]) throw Error();
-  const approved='234e323e405bad76af0e35d46b92311e9e5ef59685d5c9058fb647074347396a';
+  const approved='acd65313e5d33b68c59cfb0533f4a5a590c76faa8970fbd3e45ad35ed53d8cdc';
   if(createHash('sha256').update(readFileSync(program,'utf8').replace(/\r\n/g,'\n')).digest('hex')!==approved) throw Error();
   stage='research';
   const opts={cwd:research,encoding:'utf8',windowsHide:true,timeout:180000,stdio:['ignore','pipe','pipe']};

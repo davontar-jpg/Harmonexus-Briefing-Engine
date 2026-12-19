@@ -88,14 +88,16 @@ function hxWsaiWindows_(book,symbol,input,now) {
   const result=[];
   for (const s of hxWsaiSessions_(input,now)) {
     for (const w of hxWsaiChoices_(row,env.trend)) {
-      if (hxWeiWeekday_(s.date)!==w.day) continue;
-      const start=hxAuctionOffsetTime_(s.date,String(w.start).padStart(2,'0')+':00',HX_WSAI_.zone);
+      // Session labels use the close date. The evening band belongs to the opening ET date.
+      const date=w.start>=18?hxWeiEtPart_(Date.parse(s.open),'yyyy-MM-dd'):s.date;
+      if (hxWeiWeekday_(date)!==w.day) continue;
+      const start=hxAuctionOffsetTime_(date,String(w.start).padStart(2,'0')+':00',HX_WSAI_.zone);
       const end=start+4*HX_WSAI_.hour;
       if (!(now<start && Date.parse(s.open)<=start && Date.parse(s.close)>=end &&
             Date.parse(s.close)-Date.parse(s.open)<=86400000 && end<=Date.parse(input.validUntil)) ||
           hxWeiEtPart_(start,'HH:mm')!==hxWsaiClock_(w).slice(0,5) ||
           hxWeiEtPart_(end,'HH:mm')!==hxWsaiClock_(w).slice(6,11)) continue;
-      result.push({w,env,start,end,localDate:s.date,week:hxWeiWeek_(s.date)});
+      result.push({w,env,start,end,localDate:date,week:hxWeiWeek_(s.date)});
     }
   }
   return result.sort((a,b)=>a.start-b.start);

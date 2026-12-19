@@ -138,6 +138,15 @@ test('same Eastern bands in winter and summer, conflict visible; no direction fo
   }
 });
 
+test('Monday evening rotation uses Tuesday trading session, not Tuesday wall time',()=>{
+  const {c,input,book}=fixture();
+  const session={date:'2026-12-22',open:iso(when-hour),close:iso(when+22*hour),holidayReviewed:true,closed:false};
+  const watches=c.hxWsaiWindows_(book,'XAGUSD',{...input,sessions:[session]},when);
+  assert.equal(watches[0].localDate,'2026-12-21');
+  assert.equal(watches[0].start,when+hour);
+  assert.equal(watches[1].localDate,'2026-12-22');
+});
+
 test('rate limit retry is single-use and never replays an accepted structural notice',()=>{
   const {c,deps,stage}=fixture();
   let calls=0;
