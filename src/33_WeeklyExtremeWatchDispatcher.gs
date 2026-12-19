@@ -298,15 +298,18 @@ function hxWeiApplyRevision_(props, raw, packet, cfg, now, revision) {
 
 function hxWeiRunJob_(job, revision, configRaw, deps, target) {
   const {props,lock,clock} = deps;
+  const current=()=>job.kind==='structural' ? Boolean(deps.structuralCurrent && deps.structuralCurrent()) :
+    props.getProperty(hxWeiKey_('REVISION'))===revision && props.getProperty(hxWeiKey_('CONFIG'))===configRaw;
   const claim = hxWeiLocked_(lock,()=>{
     const at=clock(), due=hxWeiMs_(job.dueAt), until=hxWeiMs_(job.latestAt);
-    if (!(due<=at && at<until) || props.getProperty(hxWeiKey_('REVISION'))!==revision ||
-        props.getProperty(hxWeiKey_('CONFIG'))!==configRaw) return {state:'expired_or_reconfigured',members:[]};
+    if (!(due<=at && at<until) || !current()) return {state:'expired_or_reconfigured',members:[]};
     const reserved={}, members=[];
     for (const member of job.members) {
       const key=hxWeiReceiptKey_(member), raw=props.getProperty(key);
       if (!hxWeiCanClaim_(raw,member,at)) continue;
-      reserved[key]=JSON.stringify({state:'claimed',id:member.id,at,until,attempt:raw?2:1});
+      if (member.band && hxWsaiOverlap_(props.getProperties(),member.band)) continue;
+      reserved[key]=JSON.stringify({state:'claimed',id:member.id,at,until,attempt:raw?2:1,
+        ...(member.band?{band:member.band}:{})});
       members.push({member,key});
     }
     if (!members.length) {
@@ -317,15 +320,14 @@ function hxWeiRunJob_(job, revision, configRaw, deps, target) {
       })) props.deleteProperty(job.pendingKey);
       return {state:'already_guarded',members};
     }
-    const body = hxWeiRenderAvailable_(job,members.map(item=>item.member));
+    const body = job.kind==='structural' ? job.text : hxWeiRenderAvailable_(job,members.map(item=>item.member));
     if (typeof body!=='string' || !body.trim() || body.length>3800) return {state:'render_invalid',members:[]};
     hxWeiStore_(props,reserved);
     return {state:'claimed',members,reserved,until,body};
   });
   if (!claim || !claim.members.length) return {state:claim?claim.state:'lock_busy',attempted:0};
   let result = {status:'expired_or_reconfigured'}, attempted = 0;
-  if (clock()<claim.until && props.getProperty(hxWeiKey_('REVISION'))===revision &&
-      props.getProperty(hxWeiKey_('CONFIG'))===configRaw && deps.target()===target) {
+  if (clock()<claim.until && current() && deps.target()===target) {
     attempted=1;
     try { result=deps.transport(claim.body,target) || {status:'ambiguous'}; }
     catch (_) { result={status:'ambiguous'}; }
@@ -354,6 +356,22 @@ function hxWeiRunJob_(job, revision, configRaw, deps, target) {
 /** Injectable internals for simulated clocks; only a registered clock calls this in production. */
 function hxWeiDispatchAt_(deps, mode) {
   if (hxNotificationDeliverySuppressed_(mode || {})) return {state:'dry_run',attempted:0};
+  let structural=null;
+  if (typeof hxWsaiDispatch_==='function') {
+    try { structural=hxWsaiDispatch_(deps,mode); }
+    catch (_) {
+      deps.audit({state:'structural_failed_safe',attempted:null});
+      const raw=deps.props.getProperty('HX_WSAI_CONFIG');
+      if (raw && hxWeiJson_(raw)?.absolute===false) return {state:'structural_failed_safe',attempted:0};
+      if (raw) structural={absolute:true,attempted:0,reserved:[],state:'structural_failed_safe'};
+    }
+  }
+  if (structural && (!structural.absolute || structural.state==='lock_busy')) return {state:'structural_only',attempted:structural.attempted,structural};
+  const result=hxWeiAbsoluteDispatch_(deps,structural);
+  return structural ? {...result,attempted:result.attempted+structural.attempted,structural} : result;
+}
+
+function hxWeiAbsoluteDispatch_(deps,structural) {
   const {props,lock,clock} = deps, now=clock();
   const configRaw=props.getProperty(hxWeiKey_('CONFIG')), cfg=hxWeiConfig_(configRaw);
   if (!cfg.enabled) return {state:'disabled',attempted:0};
@@ -402,7 +420,8 @@ function hxWeiDispatchAt_(deps, mode) {
   }
   const sort = (a,b) => Number(!a.members.some(item=>item.symbol==='XAGUSD'))-Number(!b.members.some(item=>item.symbol==='XAGUSD')) ||
     Number(a.kind!=='watch')-Number(b.kind!=='watch') || hxWeiMs_(a.dueAt)-hxWeiMs_(b.dueAt);
-  const selected=watchJobs.concat(prepare).sort(sort).slice(0,HX_WEI_DISPATCH.maxPerTick);
+  if (structural) watchJobs=watchJobs.map(job=>hxWsaiKeepAbsolute_(job,structural,packet)).filter(Boolean);
+  const selected=watchJobs.concat(prepare).sort(sort).slice(0,HX_WEI_DISPATCH.maxPerTick-(structural?.attempted || 0));
   const outcomes=selected.map(job=>hxWeiRunJob_(job,revision,configRaw,deps,target));
   const summary={state:'evaluated',attempted:outcomes.reduce((n,row)=>n+row.attempted,0),outcomes:outcomes.map(row=>row.state)};
   if (selected.length) deps.audit(summary);

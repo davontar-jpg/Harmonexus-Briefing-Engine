@@ -173,7 +173,7 @@ export async function release({mode,candidateSha,base,candidate,binding,approved
   return {...result,files:saved.length,backupSha256:sourceHash(saved),restored:true};
 }
 
-function gitSource(sha) {
+export function gitSource(sha) {
   if (!SHA.test(sha)||git('rev-parse','--verify',sha+'^{commit}').trim()!==sha) throw Error('Release requires full committed SHAs.');
   return sourceFiles(git('ls-tree','-r','--name-only',sha,'appsscript.json','src').split(/\r?\n/)
     .filter(name=>name==='appsscript.json'||/^src\/[^/]+\.gs$/.test(name)).map(name=>({
