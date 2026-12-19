@@ -249,6 +249,8 @@ function hxExecutiveBriefingSnapshot_(input) {
   return {day,time,asOf,reference:input.runtime && input.runtime.runtime_id || 'Scores:'+asOf,
     sourceStamp:input.rows.reduce((v,r)=>{const t=r['As Of']; return t instanceof Date && !isNaN(t) && t.toISOString()>v ? t.toISOString() : v;},''),
     scores,macro,priority,changed,silver,dollar,structure,calendar,archive,monetary,shadow,relationships,auctionLines,
+    structuralLines:silver && typeof hxWsaiBrief_==='function' ? hxExecutiveOptional_('structural timing',
+      ()=>hxWsaiBrief_(now,input.runtime?.structural_context?.XAGUSD || hxWsaiInput_(hxProps_(),'XAGUSD')),[]) : [],
     weeklyExtremeLines:silver ? hxExecutiveWeeklyPreviewLines_(Object.prototype.hasOwnProperty.call(input,'weeklyExtremePreview') ?
       input.weeklyExtremePreview : hxExecutiveWeeklyPublishedPacket_(now),now) : [],
     liveProvider:currentAuction && currentAuction.provider};
@@ -322,9 +324,10 @@ function hxExecutiveRender_(model) {
   const global=[regime,monetary,drivers,consensus,challenge,changes,priorities,calendar,cio];
   const tac=[tactical,week,range,trend,session,auction,gauges];
   const weeklyTiming=h('WEEKLY EXTREME INTELLIGENCE',model.weeklyExtremeLines);
+  const structural=h('WEEKLY STRUCTURAL ANCHOR INTELLIGENCE',model.structuralLines);
   // Append after existing optional sections so the new context cannot displace prior material.
   const tg1=hxExecutiveTelegram_([title+'\n\nGLOBAL MARKET INTELLIGENCE · EDITION I OF II'],global,['Continued in Edition II — Tactical Market Intelligence.']);
-  const tg2=hxExecutiveTelegram_(['HARMONEXUS\nTACTICAL MARKET INTELLIGENCE · EDITION II OF II\n'+date],tac.concat([weeklyTiming]),[reminder,'Full institutional analysis is provided by email.']);
+  const tg2=hxExecutiveTelegram_(['HARMONEXUS\nTACTICAL MARKET INTELLIGENCE · EDITION II OF II\n'+date],tac.concat([weeklyTiming,structural]),[reminder,'Full institutional analysis is provided by email.']);
   const sharedTiming=weeklyTiming.lines.length && tg2.includes('\n'+weeklyTiming.title+'\n') ? weeklyTiming : h(weeklyTiming.title,[]);
 
   const relation=model.relationships;
@@ -343,7 +346,7 @@ function hxExecutiveRender_(model) {
     h('WEEKLY EXTREMES & RANGE BASELINES',a?[a.fullWeek,...a.range,'Historical baselines; current daily/weekly completion is unverified. Archive reference: '+a.sha256.slice(0,12)+'.']:[]),
     trend,
     h('SESSION EXPANSION & EVENT PATHS',(live?live.sessions:[]).concat(a?[a.fullSession,...a.events]:[])),
-    h('AUCTION REQUIREMENT',live&&live.structure.length?live.structure:sr&&sr.eligible?hxExecutiveStructureLines_(sr,true):auction.lines),gauges,sharedTiming,
+    h('AUCTION REQUIREMENT',live&&live.structure.length?live.structure:sr&&sr.eligible?hxExecutiveStructureLines_(sr,true):auction.lines),gauges,sharedTiming,structural,
     changes,h('HISTORICAL SEASONAL CONTEXT',season),cio,h('OPERATOR DISCIPLINE',[reminder])],
     ['Decision support only. No trade execution.','Historical evidence: https://harmonexus-briefing-engine-ve6g9fnnnzsqsubtbwc5yt.streamlit.app/ → Instrument Lab → XAGUSD']);
   return {briefing:long,emailMessage:long,telegramMessage:tg1,telegramEditions:[tg1,tg2],runtime_id:model.reference,dailyKey:model.day,
