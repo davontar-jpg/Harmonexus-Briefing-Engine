@@ -204,6 +204,18 @@ function hxExecutiveWeeklyPreviewLines_(packet, now) {
 }
 
 function hxExecutiveWeeklyPublishedPacket_(now) {
+  try {
+    const plan=typeof hxWeiActiveSchedule_==='function' && hxWeiActiveSchedule_();
+    if (plan && Date.parse(plan.publishedAt)<=now && now<Date.parse(plan.validUntil)) {
+      const lines=['high','low'].map(side=>{
+        const w=plan.patterns.find(p=>p.symbol==='XAGUSD'&&p.side===side).windows[0];
+        return (side==='high'?'High: ':'Low: ')+w.weekday+' '+w.startClock+'–'+w.endClock+' ET · historical';
+      });
+      const next=plan.windows.find(w=>w.symbol==='XAGUSD'&&w.role==='primary'&&Date.parse(w.start)>now);
+      if (next) lines.push('Next watch: '+next.weekday+' '+next.startClock+' ET · '+next.side);
+      return {schema:'harmonexus.wei.briefing-preview.v1',symbol:'XAGUSD',as_of_utc:now.toISOString(),lines};
+    }
+  } catch (_) { return null; } // No failure of the weekly projection can block the daily briefing.
   if (typeof HX_WEI_EXECUTIVE_PROJECTION_==='undefined') return null;
   const source=HX_WEI_EXECUTIVE_PROJECTION_, clock=now.getTime(), day=24*60*60000;
   if (!source || source.schema!=='harmonexus.wei.briefing-source.v1' || source.symbol!=='XAGUSD' ||

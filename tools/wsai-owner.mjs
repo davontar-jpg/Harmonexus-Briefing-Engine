@@ -36,7 +36,7 @@ export async function recordBinding(request,id,workbook){
 }
 
 async function run(mode){
-  const names={promote:'promoteStructuralEdition',inspect:'inspectStructuralRelease',start:'startStructuralContinuity'};
+  const names={promote:'promoteStructuralEdition',inspect:'inspectStructuralRelease',start:'startStructuralContinuity',probe:'probeStructuralProvider'};
   if(!Object.hasOwn(names,mode)) throw Error('mode');
   const {exec,workbook}=JSON.parse(await fs.readFile(config,'utf8'));
   if(![exec,workbook].every(s=>/^[\w-]{20,200}$/.test(s))) throw Error('binding');

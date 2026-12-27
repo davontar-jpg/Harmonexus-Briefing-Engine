@@ -4,6 +4,7 @@
   "through": "2027-12-31",
   "reviewEveryDays": 45,
   "sources": {
+    "minutes26": "https://www.federalreserve.gov/newsevents/2026-december.htm",
     "cpi": "https://www.bls.gov/schedule/news_release/cpi.htm",
     "payrolls": "https://www.bls.gov/schedule/news_release/empsit.htm",
     "fomc26": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
@@ -13,6 +14,7 @@
     "nyse": "https://www.nyse.com/trade/hours-calendars"
   },
   "series": {
+    "minutes26": {"label":"FOMC meeting minutes","time":"14:00","channel":"policy path, rates and USD","status":"scheduled","dates":["2026-12-30"]},
     "cpi": {"label":"CPI","time":"08:30","channel":"real yields and USD","status":"scheduled","dates":["2026-12-10","2027-01-13","2027-02-11","2027-03-10","2027-04-13","2027-05-12","2027-06-10","2027-07-14","2027-08-11","2027-09-14","2027-10-14","2027-11-10","2027-12-10"]},
     "payrolls": {"label":"Nonfarm payrolls","time":"08:30","channel":"USD and front-end rates","status":"scheduled","dates":["2026-12-04","2027-01-08","2027-02-05","2027-03-05","2027-04-02","2027-05-07","2027-06-04","2027-07-02","2027-08-06","2027-09-03","2027-10-08","2027-11-05","2027-12-03"]},
     "fomc26": {"label":"FOMC decision and projections","time":"14:00","channel":"policy path, rates and USD","status":"scheduled","dates":["2026-12-09"]},

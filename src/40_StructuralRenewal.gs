@@ -30,15 +30,18 @@ function hxWsaiDecode_(revision,payload) {
 
 function hxWsaiCheckWeek_(v,book) {
   const seed=book.instruments.XAGUSD, delta=(Date.parse(v.through)-Date.parse(book.through))/604800000;
+  const holiday=v.notices?.includes('en/news/trading-hours-for-christmas-and-new-year/');
+  const settlement=holiday && ({'2026-12-25':'2026-12-24T13:45:00-05:00','2027-01-01':'2026-12-31T17:00:00-05:00'})[v.through];
+  const closedFriday=holiday && v.through==='2026-12-25' && v.closures?.join()==='2027-01-01';
   if (v.schema!=='wsai.week.v1'||v.base!==book.source||!Number.isInteger(delta)||delta<1||
       v.weeks!==seed.weeks+delta||!(v.candidates>=6910 && v.episodes>=699)||
-      !hxWeiDate_(v.through)||v.snapshot.as_of.slice(0,10)!==v.through ||
+      !hxWeiDate_(v.through)||(settlement?v.snapshot.as_of!==settlement:v.snapshot.as_of.slice(0,10)!==v.through) ||
       !['balance','mixed','bullish','bearish'].includes(v.snapshot.long)||
       !Array.isArray(v.sessions)||!Array.isArray(v.reviewRequired)||
       v.reviewRequired.some(day=>!hxWeiDate_(day)||Date.parse(day)<=Date.parse(v.through)||
           Date.parse(day)>Date.parse(v.through)+604800000)||
       !/^https:\/\/support\.fxopen\.com\//.test(v.calendarSource)) throw Error('Unverified structural edition');
-  if (v.sessions.length && (v.sessions.length>5 || (!v.reviewRequired.length && v.sessions.length!==5) ||
+  if (v.sessions.length && (v.sessions.length>5 || (!v.reviewRequired.length && v.sessions.length!==(closedFriday?4:5)) ||
       v.historical?.length!==20 || v.historical.some((s,i)=>
         !hxWeiDate_(s.date)||!s.historical||s.closed!==false||!(Date.parse(s.close)>Date.parse(s.open))||
         (i>0 && Date.parse(s.open)<=Date.parse(v.historical[i-1].close))||
@@ -62,6 +65,25 @@ function hxWsaiCheckWeek_(v,book) {
   }
   if (![v.balance.lower,v.balance.upper].every(w=>w.hits>0&&w.events>=w.hits&&w.end===w.start+4))
     throw Error('Missing rotation evidence');
+  if (v.absolute || v.through>='2026-12-25') hxWsaiAbsoluteGate_(v);
+}
+
+function hxWsaiAbsoluteGate_(v) {
+  const packet=v.absolute.schedule, sample=v.absolute.periods['52'];
+  const from=Date.parse(packet.publishedAt), until=Date.parse(packet.validUntil);
+  const friday=new Date(Date.parse(v.through)+604800000).toISOString().slice(0,10);
+  const verified=(side,w)=>sample.extremes[side].primary.concat(sample.extremes[side].joint).some(j=>j.day===w.weekday && j.start===w.startClock &&
+    j.end===w.endClock && j.count===w.count);
+  if (sample.n!==52 || sample.elapsed!==52 || sample.last_week!==v.through ||
+      packet.schema!=='harmonexus.wei.watch.v1' || !/^[a-f0-9]{64}$/.test(packet.sourceSha256) ||
+      !(from>=Date.parse(v.snapshot.as_of) && from<until) || until!==hxAuctionOffsetTime_(friday,'17:00','America/New_York') ||
+      packet.events.length || packet.patterns.map(p=>p.side).sort().join()!=='high,low' ||
+      packet.patterns.some(p=>p.symbol!=='XAGUSD'||p.name!=='Silver'||p.lastWeek!==v.through||p.n!==52||
+        !p.windows.length||p.windows.some(w=>!verified(p.side,w))) ||
+      packet.windows.length>50 || packet.windows.some(w=>w.symbol!=='XAGUSD'||w.name!=='Silver'||w.week!==friday||
+        w.n!==52||!hxWeiWindowValid_(w,from,until)||!verified(w.side,w)||
+        !v.sessions.some(s=>Date.parse(s.open)<=Date.parse(w.start)&&Date.parse(w.end)<=Date.parse(s.close))))
+    throw Error('Unverified absolute publication');
 }
 
 function hxWsaiBook_() {
@@ -72,14 +94,15 @@ function hxWsaiBook_() {
   if (release.source!==revision) throw Error('Structural edition not committed');
   const v=hxWsaiDecode_(revision,body);
   Object.assign(book.instruments.XAGUSD,{patterns:v.patterns,balance:v.balance,snapshot:v.snapshot,weeks:v.weeks});
-  return {...book,through:v.through,source:revision,sessions:v.sessions,historical:v.historical,calendarSource:v.calendarSource};
+  return {...book,through:v.through,source:revision,sessions:v.sessions,historical:v.historical,calendarSource:v.calendarSource,
+    absolute:v.absolute,reviewRequired:v.reviewRequired};
 }
 
 /** Owner only, data promotion only. No arbitrary sheet, source edit, schedule change, or delivery. */
 function promoteStructuralEdition(id,revision,body) {
   hxWeiRequireOwner_();
   const v=hxWsaiDecode_(revision,body),now=Date.now();
-  const close=Date.parse(v.snapshot.as_of);
+  const close=hxAuctionOffsetTime_(v.through,'17:00','America/New_York');
   if (!(close+21600000<=now && now<close+8*86400000)) throw Error('Unsettled or obsolete structural edition');
   return hxWeiLocked_(LockService.getScriptLock(),()=>{
     const props=hxProps_(), key='HX_WSAI_RELEASE';
@@ -89,7 +112,7 @@ function promoteStructuralEdition(id,revision,body) {
     if (before[0]!==revision) {
       if (before[0] && before[0]!==old?.source) throw Error('Unknown active structural edition');
       if (before[0]) hxWsaiDecode_(before[0],before[1]);
-      range.setValues([[revision,body,'',before[0],before[1]]]);
+      range.setValues([[revision,body,JSON.stringify({source:revision,publishedAt:new Date(now).toISOString()}),before[0],before[1]]]);
       SpreadsheetApp.flush();
     }
     const after=range.getValues()[0];
@@ -109,10 +132,32 @@ function inspectStructuralRelease() {
   const now=Date.now();
   const watches=hxWsaiWindows_(book,'XAGUSD',input,now);
   const t=inspectWeeklyExtremeWatch();
+  const previous=hxWeiJson_(props.getProperty(hxWeiReceiptKey_({slotId:'wsai|XAGUSD|watch|'+Date.parse('2026-12-22T01:00:00Z')})));
+  const preview=book.absolute && hxWeiPreviewFrom_(book.absolute.schedule,t.config,now,'XAGUSD');
+  const receipts=Object.entries(props.getProperties()).filter(([k])=>k.startsWith(hxWeiKey_('RECEIPT_')))
+    .map(([,r])=>hxWeiJson_(r)).filter(Boolean).sort((a,b)=>b.at-a.at).slice(0,12)
+    .map(r=>({kind:r.band?.kind||'other',start:r.band?.start||null,at:r.at,state:r.state,accepted:!!r.providerMessageId}));
   return {source:book.source,through:book.through,until:lease?.until||null,policy:cfg,
+    receipts,dec21:previous?.state||null,absoluteState:t.state,nextAbsolute:preview?.dueAt||null,
     sessionCount:book.sessions?.length||0,registered:t.registered,count:t.managedTriggerCount,
     telegramConfigured:t.telegramConfigured,scan:t.lastScan,monitor:hxWeiJson_(props.getProperty('HX_WSAI_HEALTH')),
     regime:hxWsaiEnvironment_(book,input,now)?.trend||null,next:watches[0]?.start||null,sent:false};
+}
+
+// Publish health only from a registered clock; never include identities, settings or transport logs.
+function hxWsaiPulse_(props,state,at) {
+  const lease=hxWeiJson_(props.getProperty('HX_WSAI_RELEASE'));
+  if (!lease?.workbook) return;
+  hxWeiLocked_(LockService.getScriptLock(),()=>{
+    const tab=hxWsaiSheet_(lease.workbook,false);
+    if (tab.getRange(2,1).getValue()!==lease.source) return;
+    const cell=tab.getRange(2,3),prior=hxWeiJson_(cell.getValue())||{};
+    const h=hxWeiJson_(props.getProperty('HX_WSAI_HEALTH'));
+    const policy=hxWsaiConfig_(props.getProperty('HX_WSAI_CONFIG'));
+    const pulse={at:new Date(at).toISOString(),state,observation:h?.source===lease.source?h.state:'awaiting_session',
+      continuation:policy.updates===true,expires:lease.until};
+    cell.setValue(JSON.stringify({...prior,source:lease.source,pulse}));
+  });
 }
 
 function startStructuralContinuity() {

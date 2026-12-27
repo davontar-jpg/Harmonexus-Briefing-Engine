@@ -1,27 +1,38 @@
-/** Second action of the existing owner research task. Data only. Never retry a delivery. */
+/** One checked acquisition → validation → publication action. Never retry a delivery. */
 import {execFileSync} from 'node:child_process';
 import {writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 const here=dirname(fileURLToPath(import.meta.url));
-const research=resolve(here,'../../wei-001'), program=resolve(here,'../../wsai-004/tools/renew_structural.py');
+const research=resolve(here,'../../wei-001'), program=resolve(here,'../../cio-web/tools/renew_structural.py');
 const status=resolve(research,'.secrets/wsai-004/health.json');
 const mode=process.argv[2];
 let stage='validation';
 function record(state,details={}) {
-  writeFileSync(status+'.tmp',JSON.stringify({at:new Date().toISOString(),stage,state,...details}),{mode:0o600});
+  const at=new Date().toISOString(), entry={at,stage,state,...details};
+  const history=resolve(dirname(status),'cycle-'+at.slice(0,10)+'.jsonl');
+  writeFileSync(history,JSON.stringify(entry)+'\n',{mode:0o600,flag:'a'});
+  writeFileSync(status+'.tmp',JSON.stringify(entry),{mode:0o600});
   renameSync(status+'.tmp',status);
   console.log(JSON.stringify({stage,state,...details}));
 }
 try {
-  if(!['check','publish'].includes(mode)||!process.argv[3]) throw Error();
-  const approved='acd65313e5d33b68c59cfb0533f4a5a590c76faa8970fbd3e45ad35ed53d8cdc';
-  if(createHash('sha256').update(readFileSync(program,'utf8').replace(/\r\n/g,'\n')).digest('hex')!==approved) throw Error();
-  stage='research';
+  if(!['check','publish','renew'].includes(mode)||!process.argv[3]) throw Error();
+  const approved={'renew_structural.py':'5509503893849b44ad987f62fa52dce92ce9f759ec0fb633a3b812a9de7e1864',
+    'reviewed_silver.py':'0eb2d5aa4927b802f51811b530fa6af0af07fe4d986911ebe09594b983d0e6c6',
+    'silver_sessions.json':'a87977184a845aaec042120c4c9aaf7e5376a6cf6a283c573f9c89ec06e7453f'};
+  for(const [file,sha] of Object.entries(approved))
+    if(createHash('sha256').update(readFileSync(resolve(dirname(program),file),'utf8').replace(/\r\n/g,'\n')).digest('hex')!==sha) throw Error();
   const opts={cwd:research,encoding:'utf8',windowsHide:true,timeout:180000,stdio:['ignore','pipe','pipe']};
   const env={SystemRoot:process.env.SystemRoot,TEMP:process.env.TEMP,TMP:process.env.TMP,
     PYTHONPATH:resolve(research,'../../Harmonexus-Briefing-Engine/.deps')};
+  if(mode==='renew'){
+    stage='acquisition';
+    record('started');
+    execFileSync(process.argv[3],['-B',program,'--acquire'],{...opts,env,timeout:600000});
+  }
+  stage='research';
   const run=JSON.parse(execFileSync(process.argv[3],['-B',program],{...opts,env}));
   if(mode==='check') console.log(JSON.stringify({stage,through:run.through,revision:run.revision,review:run.reviewRequired}));
   else {
@@ -35,7 +46,7 @@ try {
       {through:run.through,revision:run.revision,review:run.reviewRequired,expires:s.until});
   }
 } catch (_) {
-  if(mode==='publish') record('held');
+  if(mode==='publish'||mode==='renew') record('held');
   else console.error('Research preflight held: '+stage);
   process.exitCode=1;
 }

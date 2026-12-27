@@ -3,17 +3,40 @@ function hxWsaiHourSlice_(from,to) {
   const url='https://api-hub.fxopen.com/api/history?from='+Math.floor(from/1000)+'&to='+Math.floor(to/1000)+
     '&symbolGroupName=FXOpen%20Marginal&symbol=XAGUSD&resolution=60&quoteType=Bid&volumeType=Tick';
   const response=UrlFetchApp.fetch(url,{muteHttpExceptions:true,followRedirects:false});
-  if (response.getResponseCode()!==200) throw Error('Hourly provider unavailable');
+  if (response.getResponseCode()!==200) throw Error('Provider HTTP '+response.getResponseCode());
   const q=JSON.parse(response.getContentText());
   if (q.s!=='ok'||!Array.isArray(q.t)||!q.t.length||q.t.length>510||
       !['o','h','l','c','v'].every(k=>Array.isArray(q[k])&&q[k].length===q.t.length)) throw Error('Incomplete series');
   return q.t.map((sec,i)=>{
     const t=sec*1000, o=q.o[i],h=q.h[i],l=q.l[i],c=q.c[i];
-    if (!Number.isInteger(sec)||t<from||t>=to||t%3600000||(i&&q.t[i-1]>=sec)||
+    if (!Number.isInteger(sec)||t<from||t>to||t%3600000||(i&&q.t[i-1]>=sec)||
         ![o,h,l,c,q.v[i]].every(Number.isFinite)||q.v[i]<0||!(l>0&&l<=Math.min(o,c)&&h>=Math.max(o,c)))
       throw Error('Unqualified H1 candle');
     return {t,end:t+3600000,o,h,l,c};
-  });
+  }).filter(b=>b.end<=to);
+}
+
+function hxWsaiReason_(e) {
+  return /^(Provider HTTP [0-9]{3}|Incomplete series|Unqualified H1 candle|Session not reviewed|Missing or unaligned interval|Incomplete structural context|Observation held)$/.test(e?.message)?e.message:'fetch_or_processing_failed';
+}
+
+// Owner diagnostic. Replay only settled history; never create a live observation or a receipt.
+function probeStructuralProvider() {
+  hxWeiRequireOwner_();
+  const book=hxWsaiBook_(),slots=book.historical;
+  const result={sent:false,through:book.through,parts:[]};
+  try {
+    const split=Date.parse(slots[10].open),end=Math.ceil(Date.parse(slots[19].close)/3600000)*3600000;
+    if (end>Date.now()) throw Error('Session not reviewed');
+    const history=hxWsaiHourSlice_(Date.parse(slots[0].open),split);
+    result.parts.push(history.length);
+    const tail=hxWsaiHourSlice_(split,end);
+    result.parts.push(tail.length);
+    const closed=hxWsaiClosed_(history.concat(tail),slots,end);
+    result.matches=['long','medium','near'].every(k=>closed[k]===book.instruments.XAGUSD.snapshot[k]);
+    result.trend=closed.long;
+  } catch (e) {result.hold=hxWsaiReason_(e);}
+  return result;
 }
 
 function hxWsaiAggregate_(bars) {
@@ -64,7 +87,8 @@ function hxWsaiClosed_(bars,slots,end) {
 function hxWsaiRefresh_(deps,book,lease,now) {
   const {props,lock}=deps, H=3600000, end=Math.floor(now/H)*H;
   const key='HX_WSAI_HEALTH',old=hxWeiJson_(props.getProperty(key));
-  const report=state=>props.setProperty(key,JSON.stringify({state,at:new Date(now).toISOString(),end,source:book.source}));
+  const retry=old && old.source===book.source && old.end===end;
+  const report=(state,reason)=>props.setProperty(key,JSON.stringify({state,reason,attempt:retry?2:1,at:new Date(now).toISOString(),end,source:book.source}));
   if (!book.sessions?.length) {
     if (!old || old.source!==book.source || old.state!=='calendar_hold') report('calendar_hold');
     return;
@@ -72,7 +96,8 @@ function hxWsaiRefresh_(deps,book,lease,now) {
   if (now-end>20*60000 || !book.sessions.some(s=>Date.parse(s.open)<end&&end<=Date.parse(s.close))) return;
   if (!hxWeiLocked_(lock,()=>{
     const status=hxWeiJson_(props.getProperty(key));
-    if (status?.source===book.source && status.end===end) return false;
+    if (status && status.source===book.source && status.end===end && !(status.state==='hourly_unverified' &&
+        status.attempt===1 && now-Date.parse(status.at)>=240000 && old?.at===status.at)) return false;
     report('checking');
     return true;
   })) return;
@@ -92,8 +117,11 @@ function hxWsaiRefresh_(deps,book,lease,now) {
     if (!hxWsaiStage_(input,props,lock,now,book)) throw Error('Observation held');
     hxWeiLocked_(lock,()=>{
       const tab=hxWsaiSheet_(lease.workbook,false);
-      if (tab.getRange(2,1).getValue()===book.source) tab.getRange(2,3).setValue(JSON.stringify(summary));
+      if (tab.getRange(2,1).getValue()===book.source) {
+        const cell=tab.getRange(2,3),{publishedAt,pulse}=hxWeiJson_(cell.getValue())||{};
+        cell.setValue(JSON.stringify({...summary,publishedAt,pulse}));
+      }
     });
     report('verified_h1');
-  } catch (_) {report('hourly_unverified');}
+  } catch (e) {report('hourly_unverified',hxWsaiReason_(e));}
 }
