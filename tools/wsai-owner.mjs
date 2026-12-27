@@ -4,6 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import {gunzipSync} from 'node:zlib';
 const dir=path.dirname(fileURLToPath(import.meta.url));
 const config=path.resolve(dir,'../.secrets/wsai-004/binding.json');
@@ -36,11 +37,23 @@ export async function recordBinding(request,id,workbook){
 }
 
 async function run(mode){
-  const names={promote:'promoteStructuralEdition',inspect:'inspectStructuralRelease',start:'startStructuralContinuity',probe:'probeStructuralProvider'};
+  const names={promote:'promoteStructuralEdition',inspect:'inspectStructuralRelease',start:'startStructuralContinuity',probe:'probeStructuralProvider',hour:'stageStructuralContext'};
   if(!Object.hasOwn(names,mode)) throw Error('mode');
   const {exec,workbook}=JSON.parse(await fs.readFile(config,'utf8'));
   if(![exec,workbook].every(s=>/^[\w-]{20,200}$/.test(s))) throw Error('binding');
   let parameters=[];
+  if(mode==='hour'){
+    const program=path.resolve(dir,'../../cio-web/tools/observed_silver.py');
+    if(hash((await fs.readFile(program,'utf8')).replace(/\r\n/g,'\n'))!=='682e4a80bdb37a68f1ce1b81bc366e1a082503841ad3715c63a759c46aa90649') throw Error('packet');
+    const env={SystemRoot:process.env.SystemRoot,TEMP:process.env.TEMP,TMP:process.env.TMP,
+      PYTHONPATH:path.resolve(dir,'../../../Harmonexus-Briefing-Engine/.deps')};
+    const v=JSON.parse(execFileSync(process.argv[3],['-B',program,'--closed'],{env,windowsHide:true,
+      timeout:90000,encoding:'utf8',stdio:['ignore','pipe','pipe']}));
+    if(v.state==='outside_session')return console.log(JSON.stringify({state:v.state,sent:false}));
+    if(v.state!=='closed'||!v.source||!v.end||!v.hours)throw Error('packet');
+    const {state,source,end,hours,long,medium,near}=v;
+    parameters=[{state,source,end,hours,long,medium,near}];
+  }
   if(mode==='promote'){
     const file=path.resolve(dir,'../../wei-001/.secrets/wsai-004/ready.json');
     const {revision,blob}=JSON.parse(await fs.readFile(file,'utf8'));

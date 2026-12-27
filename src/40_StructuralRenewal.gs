@@ -136,7 +136,8 @@ function inspectStructuralRelease() {
   const preview=book.absolute && hxWeiPreviewFrom_(book.absolute.schedule,t.config,now,'XAGUSD');
   const receipts=Object.entries(props.getProperties()).filter(([k])=>k.startsWith(hxWeiKey_('RECEIPT_')))
     .map(([,r])=>hxWeiJson_(r)).filter(Boolean).sort((a,b)=>b.at-a.at).slice(0,12)
-    .map(r=>({kind:r.band?.kind||'other',start:r.band?.start||null,at:r.at,state:r.state,accepted:!!r.providerMessageId}));
+    .map(r=>({kind:r.band?.kind||(r.id?.startsWith('wei|pattern|')?'absolute_pattern':
+      r.id?.includes('|pattern|')?'structural_pattern':'other'),start:r.band?.start||null,at:r.at,state:r.state,accepted:!!r.providerMessageId}));
   return {source:book.source,through:book.through,until:lease?.until||null,policy:cfg,
     receipts,dec21:previous?.state||null,absoluteState:t.state,nextAbsolute:preview?.dueAt||null,
     sessionCount:book.sessions?.length||0,registered:t.registered,count:t.managedTriggerCount,

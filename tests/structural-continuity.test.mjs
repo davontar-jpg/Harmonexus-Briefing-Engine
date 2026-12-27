@@ -23,6 +23,22 @@ test('a renewed weekly schedule supersedes the frozen archive without a second c
   assert.throws(()=>c.hxWeiActiveSchedule_(),/digest/);
 });
 
+test('workstation context requires exact edition, reviewed H1 close, native count and freshness',()=>{
+  const c=engine(), H=3600000;
+  const slots=Array.from({length:21},(_,i)=>({open:new Date(i*24*H).toISOString(),
+    close:new Date((i*24+23)*H).toISOString(),closed:false,holidayReviewed:true}));
+  const book={source:'edition',historical:slots.slice(0,20),sessions:slots.slice(20)};
+  const v={state:'closed',end:481*H,hours:461,source:'edition',long:'balance',medium:'mixed',near:'bullish'};
+  const gate=(patch={},ms=120000)=>c.hxWsaiContextValid_({...v,...patch},book,v.end+ms);
+  assert.equal(gate(),true);
+  for(const patch of [{source:'old'},{hours:460},{near:'unknown'},{state:'historical'}])
+    assert.equal(gate(patch),false);
+  assert.equal(gate({},-1),false);
+  assert.equal(gate({},21*60000),false);
+  book.sessions[0].closed=true;
+  assert.equal(gate(),false);
+});
+
 test('inclusive provider endpoint cannot contaminate a closed H1 slice',()=>{
   const c=engine();
   const data={s:'ok',t:[0,3600],o:[4,2],h:[5,6],l:[3,1],c:[5,2],v:[1,2]};
