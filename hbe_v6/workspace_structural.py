@@ -56,7 +56,7 @@ def current(runtime):
                 'approvedSessions':delta['sessions'],'reviewRequired':delta['reviewRequired']}
         latest.pop('inspection',None)
         maps={**base['maps'][sym],'By horizon':delta['grid']}
-        return {**base,'book':{**book,'instruments':{**book['instruments'],sym:latest}},
+        return {**base,'edition':delta,'book':{**book,'instruments':{**book['instruments'],sym:latest}},
                 'maps':{**base['maps'],sym:maps}}
     except (TypeError,ValueError,KeyError,AttributeError,IndexError,OverflowError,zlib.error):
         return {**base,'held':True}
@@ -137,6 +137,9 @@ def inspection(row,state,now,h='24h'):
 
 def catalyst(row,now,events):
     candidates=[(e.at,e.label) for e in events if e.at and e.at>now]
+    if row.get('revision'):
+        from .wei_publication import catalyst_context
+        candidates.extend((at,label) for label,at,_ in catalyst_context('XAGUSD',now))
     for e in ([] if candidates else row.get('events',[])):
         at=datetime.fromisoformat(e['time'])
         if now<at and e['verified_on']<=now.date().isoformat():
@@ -321,6 +324,58 @@ def render_structural(sym,events=(),runtime=None,now=None):
     with st.expander('Supporting Research & Validation',key='wsai_research_'+sym,on_change='rerun') as details:
         if details.open:
             research(data,sym,row,h)
+
+
+def render_cycle(runtime, edition):
+    """Show bounded evidence only. Never render raw provider/owner records."""
+    from .wei_publication import reviewed_watches, timestamp
+    now=datetime.now(ET)
+    start=(now+timedelta(days=(5-now.weekday())%7)).replace(hour=9,minute=0,second=0,microsecond=0)
+    if start<=now:
+        start+=timedelta(days=7)
+    st.subheader('Silver · research operations')
+    st.caption('Next cycle '+start.strftime('%b %d · %H:%M ET')+
+               ' · signed-in workstation required. Missed runs resume at availability or sign-in.')
+    if not edition:
+        st.caption('Current weekly edition unavailable · no renewal or notification status inferred.')
+        return
+    release=runtime['wsai_release']
+    try:
+        info=json.loads(release.get('Context',''))
+        if not isinstance(info,dict) or info.get('source')!=release['Revision']:
+            info={}
+    except (TypeError,ValueError):
+        info={}
+    pulse=info.get('pulse')
+    pulse=pulse if isinstance(pulse,dict) else {}
+    def stamp(value):
+        t=timestamp(value)
+        return t.astimezone(ET).strftime('%b %d %H:%M ET') if t and t<=now else 'unverified'
+    plan=edition['absolute']['schedule']
+    current_week=timestamp(plan['publishedAt'])<=now<timestamp(plan['validUntil'])
+    heartbeat=timestamp(pulse.get('at'))
+    recent=heartbeat and timedelta(0)<=now-heartbeat<=timedelta(minutes=80)
+    status=('Stale · renewal overdue or awaiting settlement' if not current_week else
+            'Partial · provider hours pending' if edition['reviewRequired'] else 'Reviewed')
+    st.caption(f"{status} · FXOpen through {edition['through']} · edition {release['Revision'][:12]}")
+    st.caption('Settled observation '+stamp(edition['snapshot']['as_of'])+' · acquired and validated '+
+               stamp(plan['publishedAt'])+' · calculation verified by publication '+stamp(info.get('publishedAt')))
+    state={'idle':'scanning','no_current_publication':'expired','execution_failed_safe':'failed',
+           'disabled':'disabled','dry_run':'suppressed','structural_only':'structural only'}.get(pulse.get('state'),'scan recorded')
+    watch='unverified' if not recent else state
+    h1={'awaiting_session':'awaiting closed session data','hourly_unverified':'acquisition held',
+        'verified_context':'workstation context only',
+        'verified_h1':'closed candle checked','calendar_hold':'calendar hold','checking':'in progress'}.get(pulse.get('observation'),'unverified')
+    continuation=('enabled' if pulse.get('continuation') else 'off') if recent else 'unverified'
+    st.caption('Dispatcher · '+watch+' · last heartbeat '+stamp(pulse.get('at'))+
+               ' · hourly check '+h1+' · continuation notifications '+continuation)
+    row=current(runtime)['book']['instruments']['XAGUSD']
+    sample,live=context('XAGUSD',row,now,runtime)
+    next_watch=inspection(row,sample,now) if live and current_week else 'Await fresh hourly verification'
+    upcoming=reviewed_watches('XAGUSD',now)
+    absolute=upcoming[0].start.strftime('%a %b %d %H:%M ET') if upcoming else 'No remaining reviewed primary window'
+    st.caption('Structural · '+next_watch+' · Absolute · '+absolute+
+               ' · Local failures are unobservable until the workstation reports; a scan is not a delivery.')
 
 
 def directory(registry,runtime=None):

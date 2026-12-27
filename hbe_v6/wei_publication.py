@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from functools import lru_cache
@@ -147,8 +148,50 @@ def load_publication():
         return {'schema': SCHEMA, 'as_of_utc': None, 'instruments': {}, 'catalysts': []}
 
 
+_renewed=ContextVar('renewed_silver',default=None)
+
+
+def bind_week(runtime):
+    """Pin this render only. Never change the cached archive or other sessions."""
+    _renewed.set(None)
+    if not isinstance(runtime,dict) or not runtime.get('wsai_release'):
+        return None
+    from .workspace_structural import current
+    delta=(current(runtime) or {}).get('edition')
+    if not delta or not delta.get('absolute'):
+        return None
+    try:
+        v=delta['absolute']
+        plan=v['schedule']
+        first,end=(timestamp(plan[k]) for k in ('publishedAt','validUntil'))
+        if (plan['schema']!='harmonexus.wei.watch.v1' or not first or not end or
+                not first<end<=first+timedelta(days=16) or
+                not re.fullmatch('[a-f0-9]{64}',plan['sourceSha256']) or
+                set(v['periods'])!={'13','26','52'} or
+                any(p['last_week']!=delta['through'] or p['n']!=int(n) or p['elapsed']!=int(n)
+                    for n,p in v['periods'].items())):
+            return None
+        catalog=load_publication()
+        old=catalog['instruments']['XAGUSD']
+        row={**old,'periods':{**old['periods'],**v['periods']},'default':'52',
+             **{key:v[key] for key in ('packet_sha256','regular_high_days','evidence')}}
+        packet=validate_publication({**catalog,'as_of_utc':plan['publishedAt'],'instruments':{'XAGUSD':row}})
+        for w in plan['windows']:
+            if not _reviewed_row_ok(packet,first,end,w) or not any(
+                    s['holidayReviewed'] is True and s['closed'] is False and
+                    timestamp(s['open'])<=timestamp(w['start'])<timestamp(w['end'])<=timestamp(s['close'])
+                    for s in delta['sessions']):
+                return None
+        _renewed.set((packet,plan))
+        return delta
+    except (AttributeError,KeyError,IndexError,ValueError,TypeError,OverflowError):
+        return None
+
+
 def weekly_extreme(symbol, *, as_of=None, publication=None):
     packet = load_publication() if publication is None else publication
+    if symbol=='XAGUSD' and publication is None and _renewed.get():
+        packet=_renewed.get()[0]
     if as_of is not None:
         observed, now = timestamp(packet.get('as_of_utc')), timestamp(as_of)
         if observed is None or now is None or observed > now:
@@ -186,6 +229,9 @@ def catalyst_context(symbol, as_of, catalysts=(), *, publication=None):
     known = load_publication() if publication is None else publication
     scoped = known.get('catalyst_instruments', [])
     fallback = known.get('catalysts', ()) if symbol in scoped else ()
+    if symbol=='XAGUSD' and publication is None and _renewed.get():
+        fallback=(*fallback, dict(label='FOMC meeting minutes',scheduled_at='2026-12-30T14:00:00-05:00',
+                  verified_at='2026-12-27T16:37:00Z',source_url='https://www.federalreserve.gov/newsevents/2026-december.htm'))
     output = {}
     for candidates, packaged in ((catalysts, False), (fallback, True)):
         for item in candidates:
@@ -274,7 +320,7 @@ def _reviewed_row_ok(packet, first, end, item):
 
 def reviewed_watches(symbol, now, *, include_secondary=False, include_passed=False):
     now = timestamp(now)
-    plan = load_reviewed_schedule()
+    plan = _renewed.get()[1] if symbol=='XAGUSD' and _renewed.get() else load_reviewed_schedule()
     if not now or not plan or not timestamp(plan['publishedAt']) <= now < timestamp(plan['validUntil']):
         return ()
     upcoming = []
