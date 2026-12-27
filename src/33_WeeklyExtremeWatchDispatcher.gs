@@ -7,6 +7,13 @@ const HX_WEI_DISPATCH = Object.freeze({
 
 function hxWeiOwn_(value, key) { return Object.prototype.hasOwnProperty.call(value, key); }
 function hxWeiKey_(suffix) { return HX_WEI_DISPATCH.prefix + suffix; }
+function hxWeiActiveSchedule_() {
+  if (typeof hxWsaiBook_==='function' && hxProps_().getProperty('HX_WSAI_RELEASE')) {
+    const current=hxWsaiBook_().absolute;
+    if (current) return current.schedule;
+  }
+  return hxWeiWatchPublication_();
+}
 function hxWeiObject_(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 function hxWeiJson_(raw) { if (!raw) return null; try { return JSON.parse(raw); } catch (_) { return null; } }
 function hxWeiMs_(value) { return value==null || value==='' ? NaN : typeof value==='number' ? value : new Date(value).getTime(); }
@@ -90,7 +97,7 @@ function enableWeeklyExtremeWatch() {
   const result = hxWeiLocked_(LockService.getScriptLock(),() => {
     const config = hxWeiConfig_(props.getProperty(hxWeiKey_('CONFIG')));
     if (!hxWeiTelegramTarget_()) throw Error('Exactly one existing authorized Telegram destination must be configured.');
-    const now = new Date(), packet = hxWeiWatchPublication_();
+    const now = new Date(), packet = hxWeiActiveSchedule_();
     const symbols=[...new Set(Array.isArray(packet?.windows)?packet.windows.map(row=>row.symbol):[])];
     if (!symbols.some(symbol=>hxWeiPreviewFrom_(packet,config,now,symbol).dueAt))
       throw Error('No upcoming qualified watch for this publication and policy.');
@@ -153,7 +160,7 @@ function previewWeeklyExtremeWatch(symbol) {
   hxWeiRequireOwner_();
   const id = symbol === undefined ? 'XAGUSD' : String(symbol);
   if (!/^[A-Z][A-Z0-9]{1,15}$/.test(id)) throw Error('Use an instrument symbol.');
-  const output = hxWeiPreviewFrom_(hxWeiWatchPublication_(),hxWeiConfig_(hxProps_().getProperty(hxWeiKey_('CONFIG'))),Date.now(),id);
+  const output = hxWeiPreviewFrom_(hxWeiActiveSchedule_(),hxWeiConfig_(hxProps_().getProperty(hxWeiKey_('CONFIG'))),Date.now(),id);
   console.log(JSON.stringify(output));
   return output;
 }
@@ -178,7 +185,7 @@ function inspectWeeklyExtremeWatch() {
     }
   }
   const registered=triggers.length===1 && String(triggers[0].getUniqueId())===uid && triggers[0].getEventType()===ScriptApp.EventType.CLOCK;
-  const packet=hxWeiWatchPublication_(), now=Date.now();
+  const packet=hxWeiActiveSchedule_(), now=Date.now();
   const within=packet && hxWeiMs_(packet.publishedAt)<=now && now<hxWeiMs_(packet.validUntil);
   const state=!config.enabled?'disabled':!registered?'uninstalled_or_conflicting_trigger':!within?'publication_missing_or_expired':'enabled';
   return {state,config, cadenceMinutes:HX_WEI_DISPATCH.cadence, timezone:'America/New_York', telegramConfigured:Boolean(hxWeiTelegramTarget_()),
@@ -199,7 +206,7 @@ function dispatchWeeklyExtremeWatch(event) {
   if (!event || !event.triggerUid || event.authMode !== ScriptApp.AuthMode.FULL || !hxWeiOwner_(true) ||
       String(event.triggerUid) !== props.getProperty(hxWeiKey_('TRIGGER'))) return {state:'not_registered_clock', attempted:0};
   try {
-    const summary=hxWeiDispatchAt_({props,lock:LockService.getScriptLock(),clock:()=>Date.now(),publication:hxWeiWatchPublication_,
+    const summary=hxWeiDispatchAt_({props,lock:LockService.getScriptLock(),clock:()=>Date.now(),publication:hxWeiActiveSchedule_,
       context:hxWeiWatchContext_,target:hxWeiTelegramTarget_,transport:hxExecutiveSendTelegram_,
       audit:summary=>console.log('Weekly Extreme Watch '+JSON.stringify(summary))});
     hxWeiHeartbeat_(props,summary.state,Date.now());
@@ -214,7 +221,11 @@ function dispatchWeeklyExtremeWatch(event) {
 
 function hxWeiHeartbeat_(props, state, at) {
   const last=hxWeiJson_(props.getProperty(hxWeiKey_('HEARTBEAT')));
-  if (!last || at-last.at>=3600000) props.setProperty(hxWeiKey_('HEARTBEAT'),JSON.stringify({state,at}));
+  if (!last || at-last.at>=3600000 || state!==last.state) {
+    props.setProperty(hxWeiKey_('HEARTBEAT'),JSON.stringify({state,at}));
+    try { if(typeof hxWsaiPulse_==='function') hxWsaiPulse_(props,state,at); }
+    catch (_) { console.log('Research heartbeat unavailable'); }
+  }
 }
 
 function hxWeiReceiptKey_(member) { return hxWeiKey_('RECEIPT_'+hxWeiDigest_(member.slotId)); }

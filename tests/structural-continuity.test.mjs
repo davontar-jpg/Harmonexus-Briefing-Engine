@@ -14,6 +14,24 @@ function engine(){
   return c;
 }
 
+test('a renewed weekly schedule supersedes the frozen archive without a second clock',()=>{
+  const c=engine(), packet={validUntil:'2027-01-01T22:00:00Z'};
+  c.hxProps_=()=>({getProperty:()=>true});
+  c.hxWsaiBook_=()=>({absolute:{schedule:packet}});
+  assert.equal(c.hxWeiActiveSchedule_(),packet);
+  c.hxWsaiBook_=()=>{throw Error('digest mismatch');};
+  assert.throws(()=>c.hxWeiActiveSchedule_(),/digest/);
+});
+
+test('inclusive provider endpoint cannot contaminate a closed H1 slice',()=>{
+  const c=engine();
+  const data={s:'ok',t:[0,3600],o:[4,2],h:[5,6],l:[3,1],c:[5,2],v:[1,2]};
+  c.UrlFetchApp={fetch:()=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify(data)})};
+  assert.equal(c.hxWsaiHourSlice_(0,3600000).length,1);
+  data.t[1]=7200;
+  assert.throws(()=>c.hxWsaiHourSlice_(0,3600000));
+});
+
 test('hourly windows require complete closed bars; weekly boundary and unfinished candles',()=>{
   const c=engine(), H=3600000, bars=[], slots=[];
   let at=Date.parse('2026-11-23T00:00:00Z');
