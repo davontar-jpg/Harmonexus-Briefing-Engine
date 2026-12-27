@@ -84,6 +84,44 @@ function hxWsaiClosed_(bars,slots,end) {
   return result;
 }
 
+function hxWsaiContextValid_(v,book,now) {
+  const H=3600000;
+  if (!v || v.state!=='closed' || v.source!==book.source || !Number.isInteger(v.end) ||
+      v.end%H || now-v.end<60000 || now-v.end>20*60000 ||
+      !book.sessions.some(s=>s.holidayReviewed===true && s.closed===false &&
+        Date.parse(s.open)<=v.end-H && v.end<=Date.parse(s.close)) ||
+      !['long','medium','near'].every(k=>['balance','mixed','bullish','bearish'].includes(v[k]))) return false;
+  const n=book.historical.concat(book.sessions).reduce((sum,s)=>
+    sum+Math.max(0,Math.ceil((Math.min(v.end,Date.parse(s.close))-Date.parse(s.open))/H)),0);
+  return book.historical.length===20 && v.hours===n;
+}
+
+// Owner-only, price-free workstation projection. Cannot stage an episode, send or enable notifications.
+function stageStructuralContext(v) {
+  hxWeiRequireOwner_();
+  const props=hxProps_(),lock=LockService.getScriptLock(),now=Date.now(),book=hxWsaiBook_();
+  const release=props.getProperty('HX_WSAI_RELEASE'),lease=hxWeiJson_(release);
+  if (!lease?.enabled || lease.source!==book.source || !hxWsaiContextValid_(v,book,now))
+    throw Error('Observation held');
+  return hxWeiLocked_(lock,()=>{
+    if (props.getProperty('HX_WSAI_RELEASE')!==release) throw Error('Observation held');
+    const prior=hxWsaiInput_(props,'XAGUSD');
+    if (prior && Date.parse(prior.as_of)>=v.end) return {sent:false,state:'already_observed'};
+    const tab=hxWsaiSheet_(lease.workbook,false);
+    if (tab.getRange(2,1).getValue()!==book.source) throw Error('Observation held');
+    const cell=tab.getRange(2,3),{publishedAt,pulse}=hxWeiJson_(cell.getValue())||{};
+    const summary={source:book.source,provider:'FXOpen Marginal',symbol:'XAGUSD',verified:true,
+      as_of:new Date(v.end).toISOString(),long:v.long,medium:v.medium,near:v.near};
+    const input={...summary,sessions:book.sessions,calendarVerified:true,calendarSource:book.calendarSource,
+      reviewedAt:lease.from,validUntil:lease.until};
+    if (!hxWsaiEnvironment_(book,input,now)||!hxWsaiSessions_(input,now).length) throw Error('Observation held');
+    const health={state:'verified_context',at:new Date(now).toISOString(),end:v.end,source:book.source};
+    hxWeiStore_(props,{HX_WSAI_OBSERVATION_XAGUSD:JSON.stringify(input),HX_WSAI_HEALTH:JSON.stringify(health)});
+    cell.setValue(JSON.stringify({...summary,publishedAt,pulse}));
+    return {sent:false,state:'verified_context',end:v.end};
+  });
+}
+
 function hxWsaiRefresh_(deps,book,lease,now) {
   const {props,lock}=deps, H=3600000, end=Math.floor(now/H)*H;
   const key='HX_WSAI_HEALTH',old=hxWeiJson_(props.getProperty(key));
@@ -94,6 +132,16 @@ function hxWsaiRefresh_(deps,book,lease,now) {
     return;
   }
   if (now-end>20*60000 || !book.sessions.some(s=>Date.parse(s.open)<end&&end<=Date.parse(s.close))) return;
+  // The provider refused the cloud client. Respect that decision; wait for the independent
+  // owner adapter. A missing hour must never masquerade as a continuation confirmation.
+  if (!deps.allowProviderReplay) {
+    if (!retry) hxWeiLocked_(lock,()=>{
+      const health=hxWeiJson_(props.getProperty(key));
+      if (!health || health.end!==end || health.source!==book.source)
+        report('hourly_unverified','awaiting_workstation');
+    });
+    return;
+  }
   if (!hxWeiLocked_(lock,()=>{
     const status=hxWeiJson_(props.getProperty(key));
     if (status && status.source===book.source && status.end===end && !(status.state==='hourly_unverified' &&
