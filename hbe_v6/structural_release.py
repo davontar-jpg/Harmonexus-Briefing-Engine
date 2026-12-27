@@ -37,7 +37,13 @@ def decode(release,book):
     require(day.weekday()==4 and day<=datetime.now(timezone.utc).date() and day.isoformat()>book['through'])
     row=book['instruments']['XAGUSD']
     require(value['weeks']==row['weeks']+(day-date.fromisoformat(book['through'])).days//7)
-    require(datetime.fromisoformat(value['snapshot']['as_of']).date()==day)
+    observed=value['snapshot']['as_of']
+    early={'2026-12-25':'2026-12-24T13:45:00-05:00','2027-01-01':'2026-12-31T17:00:00-05:00'}
+    if value['through'] in early:
+        require('en/news/trading-hours-for-christmas-and-new-year/' in value.get('notices',[]))
+        require(observed==early[value['through']] and value['historical'][-1]['close']==observed)
+    else:
+        require(datetime.fromisoformat(observed).date()==day)
     require(set(value['patterns'])==set(row['patterns'])==set(value['grid']))
     for horizon,sides in value['patterns'].items():
         require(set(sides)==SIDES)

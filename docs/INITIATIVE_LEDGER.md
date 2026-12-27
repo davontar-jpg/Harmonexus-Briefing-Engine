@@ -26,6 +26,36 @@ The dashboard consumes an optional digest-checked WSAI_Publication row in the ex
 
 ## Origin checks (ET)
 
+### Operational reconciliation · 27 December 2026 · no new character
+
+Read before repeating any initiative. PRs 17–19 remain the WSAI baseline. Production service PR 20
+(`e36b5d3`, parent `83e09ff`, all 43 files checked) restored absolute scheduling from the same
+versioned row as structural intelligence, retaining independent policies. The new V6 reader builds
+on `cf6ca7c`. Do not combine absolute highs/lows with retrospective origins or turn either into forecasts.
+
+- Dec 19 Saturday launch cannot be established from overwritten health. Dec 21 lower rotation had
+  no retained deterministic receipt; no contemporaneous suppression explanation was preserved.
+  Dec 26 was missed (last run Dec 24, one missed run), not a successful holiday hold.
+- Attended recovery: verified native H1/D1/W1 through Dec 25, 104 FXOpen weeks, 7,032 candidates,
+  712 sustained episodes. Keep the separate 280-week archive, all original ledgers and source identities.
+  Promoted `d4cb1a791c2330de7cee2e1fd4eda34182cd752b6bb816c140ef909140d64b89`.
+  FXOpen December notice: Dec 24 13:45 ET close, Dec 25 and Jan 1 closed. New flags must be
+  reconciled to provider notices in tools/silver_sessions.json, rechecked and pinned before use.
+- Registered single clock, 60-minute lead, Telegram accepted the genuine silver absolute watch at
+  17:03:45 ET Dec 27 for 18:00 ET. Device receipt unknown. Research cycle depends on signed-in
+  workstation; both actions verified, Saturday 09:00 and logon recovery, next Jan 2. Never infer
+  autonomous publication from scheduler status. Compare dated cycle logs with publication digest and
+  Observatory. Cloud clock and daily briefing do not require the PC; stale observations cannot select origins.
+- Cloud H1 request returned HTTP 403. PR 21 is the scoped service companion to tools/observed_silver.py.
+  Private 455-hour replay matched balance/mixed/bullish. Regime-only handoff cannot create continuation
+  alerts. Await actual live H1, genuine structural eligibility and the next autonomous cycle. Do not
+  activate continuation updates from replay or repeat a dispatch for acceptance. No new subscription.
+- Validation: 491 Python tests and 8 subtests, 1 skipped; 43 web JS, 257 service JS, syntax/build.
+  Recovery: retain prior data columns and sealed increments. Roll back the paired reader and service
+  through reviewed releases using their parents and verified backups; never reset unrelated work.
+
+### Historical examples
+
 In the sealed FXOpen bid cohort the Jan 21 2026 19:15 bullish origin was only confirmable Jan 22 01:00 (345 min). Movement to confirmation 2,978 reporting points; subsequent 24 trading hours favorable/adverse 5,575/942. Origin breach observed Jan 30 13:00. The Mar 17 00:45 bearish origin confirmed at 12:00 (675 min), with 3,338 points already traversed; subsequent favorable/adverse 3,623/984. Origin breach Apr 17 11:00. These are historical candle and close timestamps, not executable returns or indications that the weekly high/low was observable in advance.
 
 ## First settled increment

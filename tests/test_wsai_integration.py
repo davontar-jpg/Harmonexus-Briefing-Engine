@@ -137,6 +137,47 @@ def test_invalid_weekly_revision_never_replaces_sealed_data():
     assert 'revision' not in DATA['book']['instruments']['XAGUSD']
 
 
+def test_weekly_binding_is_isolated_and_fails_closed(monkeypatch):
+    from hbe_v6 import wei_publication as wei
+    original=wei.weekly_extreme('XAGUSD')
+    assert wei.bind_week({'wsai_release':{'Revision':'0'*64,'Payload':'bad'}}) is None
+    assert wei.weekly_extreme('XAGUSD') is original
+    monkeypatch.setattr(ui,'current',lambda runtime:{'edition':{'absolute':{'schedule':{}}}})
+    assert wei.bind_week({'wsai_release':{'Revision':'bad'}}) is None
+    assert wei.weekly_extreme('XAGUSD') is original
+    assert wei.bind_week(None) is None
+
+
+def test_reviewed_holiday_calendar(monkeypatch):
+    from tools.reviewed_silver import reviewed
+    from hbe_v6 import wei_fxopen as fx
+    import json
+    from pathlib import Path
+    from datetime import date
+    monkeypatch.setattr(fx,'EXCEPTION_HOURS',dict(fx.EXCEPTION_HOURS))
+    inputs=json.loads(Path('tools/silver_sessions.json').read_bytes())
+    rules=reviewed(inputs)
+    assert rules[date(2026,12,24)].first_absent_et==14
+    assert rules[date(2027,1,1)].first_absent_et is None
+    with pytest.raises(ValueError):
+        reviewed(inputs+inputs)
+
+
+def test_owner_observations_are_derived_and_fail_closed():
+    from tools.observed_silver import observe
+    from datetime import datetime,timezone
+    at=lambda i:datetime.fromtimestamp(i*3600,timezone.utc).isoformat()
+    slots=[dict(open=at(i*24),close=at(i*24+23),closed=False,historical=i<20,holidayReviewed=i==20)
+           for i in range(21)]
+    book=dict(historical=slots[:20],sessions=slots[20:])
+    def read(a,b):
+        t=[x for x in range(a,b,3600) if x//3600%24!=23]
+        return dict(t=t,s='ok',**{key:[v]*len(t) for key,v in zip('ohlcv',[2,3,1,3,10])})
+    assert observe(book,481*3600,read)==dict(hours=461,long='bullish',medium='bullish',near='bullish')
+    with pytest.raises(ValueError):
+        observe(book,481*3600,lambda a,b:read(a+3600,b))
+
+
 def test_weekly_release_integrity_and_tamper_gate():
     from tools.renew_structural import guard
     from copy import deepcopy

@@ -44,6 +44,8 @@ def guard(package,old):
 def build():
     # The already accepted runner, sealed ledgers and captures never leave the research workstation.
     sys.path.insert(0,str(PRIVATE))
+    from reviewed_silver import load_calendar,absolute_packet
+    rules=load_calendar()
     from wsai.acceptance2 import PATH,SHA,read
     from wsai.continuation import FX, med, sealed, restore, rotations, DIRECTION
     from wsai.reconstruct import analyze,save
@@ -137,7 +139,7 @@ def build():
         rotation_data[edge]=dict(win,end=win['start']+4,traversal=med(
             r['duration'] for r in details if r['edge']==edge and r['hit']))
     upcoming=through+7*DAY
-    risks=_session_risks(upcoming)
+    risks=_session_risks(upcoming)-rules.keys()
     # Never infer a broker holiday from an exchange or from missing candles.
     # Only the ordinary prefix is eligible. No inference across a possible closure.
     intervals=[dict(date=str(s.trading_date),open=s.start.isoformat(),close=s.end.isoformat(),
@@ -150,9 +152,16 @@ def build():
             prior.append(dict(date=b['session'],open=stamp(b['t']).isoformat(),historical=True,closed=False))
         prior[-1]['close']=stamp(b['end']).isoformat()
     prior=prior[-20:]
-    if len(prior)!=20 or prior[-1]['date']!=str(through):
+    if len(prior)!=20 or prior[-1]['date']!=str(plan_for_friday(through).intervals[-1].trading_date):
         raise ValueError('Incomplete structural context calendar')
+    closures=[str(day) for day,r in rules.items() if r.first_absent_et is None and through<day<=upcoming]
+    for session in prior:
+        if session['date']=='2026-12-24':
+            session['close']='2026-12-24T13:45:00-05:00'
+    state['as_of']=prior[-1]['close']
     package=dict(schema='wsai.week.v1',base=SHA,through=str(through),chain=previous,
+        absolute=absolute_packet(PRIVATE,through,intervals),closures=closures,
+        notices=sorted(set(r.notice for d,r in rules.items() if through-30*DAY<=d<=upcoming)),
         candidates=data['counts']['candidates'],episodes=len(legs),weeks=len(data['weeks']),snapshot=state,
         patterns=profiles,grid=grids,recent=recent,balance=rotation_data,calendarSource=CONTRACT,
         sessions=intervals,historical=prior,reviewRequired=sorted(map(str,risks)))
@@ -174,4 +183,9 @@ def build():
 
 
 if __name__=='__main__':
-    print(json.dumps(build()))
+    if sys.argv[1:]==['--acquire']:
+        sys.path.insert(0,str(PRIVATE))
+        from reviewed_silver import acquire
+        print(json.dumps(acquire(datetime.now(timezone.utc))))
+    else:
+        print(json.dumps(build()))

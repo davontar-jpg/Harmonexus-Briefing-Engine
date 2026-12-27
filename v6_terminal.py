@@ -285,6 +285,8 @@ def main(*, hosted=False):
         _remember_active()
     st.session_state[_SOURCE_RENDERED_AT] = monotonic()
     source = acquire_source(fixture)
+    from hbe_v6.wei_publication import bind_week
+    edition = bind_week(source.runtime)
     references = load_market_references()
     route, symbol = st.session_state[NAV_KEY], st.session_state[INSTRUMENT_KEY]
     _header(source, route)
@@ -339,6 +341,9 @@ def main(*, hosted=False):
                                runtime=source.runtime, frames=source.workspace_frames,
                                priorities=pins, on_open=_open_instrument,
                                archive_index=_archive_index(source, owner.store) if route == "archive" else None)
+            if route == "observatory":
+                from hbe_v6.workspace_structural import render_cycle
+                render_cycle(source.runtime, edition)
             if route in ("radar", "observatory"):
                 render_reference_directory(references, ledger=route == "observatory", priorities=pins)
         st.html('<p class="hbe-terminal-end"><a href="#hbe-terminal-top">Back to workspace header</a></p>')
