@@ -229,7 +229,7 @@ def catalyst_context(symbol, as_of, catalysts=(), *, publication=None):
     known = load_publication() if publication is None else publication
     scoped = known.get('catalyst_instruments', [])
     fallback = known.get('catalysts', ()) if symbol in scoped else ()
-    if symbol=='XAGUSD' and publication is None and _renewed.get():
+    if symbol=='XAGUSD' and publication is None:
         fallback=(*fallback, dict(label='FOMC meeting minutes',scheduled_at='2026-12-30T14:00:00-05:00',
                   verified_at='2026-12-27T16:37:00Z',source_url='https://www.federalreserve.gov/newsevents/2026-december.htm'))
     output = {}

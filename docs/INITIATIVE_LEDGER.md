@@ -2,6 +2,13 @@
 
 Consult this ledger before acting on a repeated architectural directive. Only verified defects, a changed requirement or missing capability justify implementation. The private source and review archives remain on the controlled workstation.
 
+**Permanent owner correction · 2026-12-27 (supersedes prior WEI releases and acceptance reports).**
+Absolute weekly high/low timing, reminders and pattern changes are retired from all owner surfaces and sends.
+Preserve private research and ordinary price/range analysis. Never restore eligible legacy jobs from backups or
+renewals. The existing five-minute handler name is retained for compatibility only. WSAI owns structural pattern
+changes, qualified 60-minute watches, morning context and a separate Sunday noon New York historical outlook.
+Live confirmation is independently gated. Provider acceptance is not device receipt.
+
 | Initiative | State | Durable evidence |
 |---|---|---|
 | WEI (previous, five characters) | Released absolute weekly extremes, not structural origins. Renewal previously stopped at a private candidate. | PRs 14–16, WEI_005_RELEASE.md |

@@ -109,7 +109,6 @@ def test_archive_pairs_actual_time_windows_without_pooling_or_future_rows(monkey
     assert tuple(archives) == ("longM5", "longCoreM5")
     assert silver._timing_overview(archives["longM5"]) == (
         ("Daily high", "London–New York overlap"), ("Daily low", "London–New York overlap"),
-        ("Weekly high", "Fri"), ("Weekly low", "Mon"),
     )
     silver.render_historical(no_lookahead)
     observed = st.rendered()

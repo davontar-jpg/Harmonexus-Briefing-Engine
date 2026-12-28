@@ -11,7 +11,6 @@ DESTINATIONS = {
     "instrument": "Instrument Intelligence",
     "compare": "Comparative Intelligence",
     "structural": "Structural Timing Directory",
-    "weekly-extremes": "Weekly Extreme Directory",
     "archive": "Intelligence Archive",
     "cio": "Personal CIO Workspace",
     "observatory": "Research & Data Observatory",

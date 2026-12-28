@@ -101,26 +101,19 @@ def test_global_export_reuses_the_aligned_shared_model_and_never_substitutes_del
 
 
 def test_weekly_briefing_preview_and_derived_exports_reuse_one_canonical_silver_projection(monkeypatch):
-    from hbe_v6 import wei_publication
-
-    clock = NOW + timedelta(days=1)
-    routes = []
-    lines = ("High: example primary window", "Low: example primary window", "Next watch: example historical reference")
-
-    def canonical(symbol, *, as_of, catalysts):
-        routes.append((symbol, as_of))
-        return lines
-
-    monkeypatch.setattr(wei_publication, "briefing_lines", canonical)
+    from hbe_v6.workspace_structural import publication, window
+    clock = NOW.replace(year=2026, month=12, day=27)
     snapshot = _snapshot(now=clock)
-    assert weekly_briefing_preview(snapshot["XAGUSD"]) == lines
-    reports = (export_instrument(snapshot["XAGUSD"]), export_global(snapshot))
-    for report in reports:
-        assert report.text.count("Weekly Extreme Intelligence") == 1
+    lines = weekly_briefing_preview(snapshot["XAGUSD"])
+    row = publication()["book"]["instruments"]["XAGUSD"]
+    for side in ("bullish", "bearish"):
+        assert any(window(row["patterns"]["24h"][side]["primary"]) in line for line in lines)
+    for report in (export_instrument(snapshot["XAGUSD"]), export_global(snapshot)):
+        assert report.text.count("Weekly Structural Anchor Intelligence") == 1
+        assert "Weekly Extreme" not in report.text
         assert all(line in report.text for line in lines)
-    assert "Weekly Extreme Intelligence" not in export_instrument(snapshot["GOLD"]).text
-    assert "Weekly Extreme Intelligence" not in export_global(_snapshot(now=clock, mode="fixture")).text
-    assert routes == [("XAGUSD", clock)] * 3
+    assert not weekly_briefing_preview(snapshot["GOLD"])
+    assert not weekly_briefing_preview(_snapshot(now=clock, mode="fixture")["XAGUSD"])
 
 
 def test_weekly_briefing_display_omits_empty_and_escapes_its_additive_block(monkeypatch):
@@ -132,7 +125,7 @@ def test_weekly_briefing_display_omits_empty_and_escapes_its_additive_block(monk
     assert not rendered
     _weekly_briefing_section(("High: <accidental markup>", "Low: example reference"))
     assert len(rendered) == 1
-    assert "Weekly Extreme Intelligence" in rendered[0]
+    assert "Weekly Structural Anchor Intelligence" in rendered[0]
     assert "<li>High: &lt;accidental markup&gt;</li>" in rendered[0]
     assert "historical timing reference" in rendered[0]
 

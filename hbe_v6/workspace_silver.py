@@ -320,12 +320,10 @@ def _timing_leader(rows):
 
 
 def _timing_overview(archive):
-    weekly = _mapping(_mapping(archive.get("weeklyExtremes")).get("full"))
     daily = _mapping(_mapping(_mapping(archive.get("daily")).get("full")).get("extremes"))
     outcome = []
     for name, groups in (("Daily high", _mapping(daily.get("high")).get("marketWindows")),
-                         ("Daily low", _mapping(daily.get("low")).get("marketWindows")),
-                         ("Weekly high", weekly.get("high")), ("Weekly low", weekly.get("low"))):
+                         ("Daily low", _mapping(daily.get("low")).get("marketWindows"))):
         best = _timing_leader(groups)
         if best:
             outcome.append((name, best))
@@ -346,11 +344,6 @@ def _frequency(value):
 
 
 def _archive_detail(archive):
-    week = archive["weeklyExtremes"]
-    _table("Weekly extreme formation · weekday · archived",
-           ("Extreme", "Window", *WEEKDAYS),
-           ((side, scope, *map(_frequency, values)) for side, scope, *values in _weekly_archive(week)))
-    st.caption("Rolling slices are descriptive. A historical mode does not predict when the next extreme will occur.")
     windows = {"Full archive": "full", "Latest archived sessions": "latest60", "Historical holdout": "holdout"}
     label = st.selectbox("Daily research slice", tuple(windows), key="workspace_silver_archive_daily_slice")
     daily = archive["daily"][windows[label]]
@@ -396,7 +389,6 @@ def _archive_detail(archive):
     st.caption("Range/analog and trailing simulations are historical only. No operating reference was promoted.")
     # Retain distribution/checkpoint fidelity without exposing full archive files or paths.
     st.json(redact_for_display({
-        "extremeCheckpoints": week.get("wednesdayTests"),
         "dominantExpansionHours": daily.get("dominantPerHour"),
         "remainingAfter09ETByPrefixRegime": daily.get("remainingAfter09ETByPrefixRegime"),
         "historicalEventDistributions": dict(events),
@@ -422,7 +414,7 @@ def _optional_hourly_archive(item):
             st.caption(f"Historical observations through {cutoff.astimezone(timezone.utc):%Y-%m-%d %H:%M UTC}. "
                        "Distances remain USD/oz, not broker points or operating stops.")
             st.json(redact_for_display({name: report.get(name) for name in (
-                "weeklyExtremes", "dailyExtremes", "dailyRange", "weeklyRange", "expansion",
+                "dailyExtremes", "dailyRange", "weeklyRange", "expansion",
                 "archiveAuctionExample", "dailyTrailing", "weeklyTrailing", "feedComparison",
             )}), expanded=False)
         except (OSError, ValueError, KeyError, TypeError, AttributeError):

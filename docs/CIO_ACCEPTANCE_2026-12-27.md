@@ -1,3 +1,5 @@
+> Superseded December 27, 2026: pre-correction audit only. Absolute watch receipts below are not structural delivery or owner acceptance. See INITIATIVE_LEDGER.md for the permanent retirement decision.
+
 # Harmonexus · Chief Investment Officer Robinson’s · XAGUSD
 
 27 December 2026 · 17:16 ET checkpoint · [production](https://harmonexus-briefing-engine-ve6g9fnnnzsqsubtbwc5yt.streamlit.app/?view=instrument&instrument=XAGUSD)

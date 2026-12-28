@@ -285,8 +285,6 @@ def main(*, hosted=False):
         _remember_active()
     st.session_state[_SOURCE_RENDERED_AT] = monotonic()
     source = acquire_source(fixture)
-    from hbe_v6.wei_publication import bind_week
-    edition = bind_week(source.runtime)
     references = load_market_references()
     route, symbol = st.session_state[NAV_KEY], st.session_state[INSTRUMENT_KEY]
     _header(source, route)
@@ -307,8 +305,6 @@ def main(*, hosted=False):
                 from hbe_v6.workspace_structural import render_structural
                 render_structural(symbol, runtime=source.runtime)
                 render_reference_workspace(references[symbol])
-                from hbe_v6.workspace_weekly_extremes import render_weekly_instrument
-                render_weekly_instrument(symbol)
                 render_export_button(export_reference(references[symbol]), key=f"v6_reference_export_{symbol}",
                                      label="Download reference briefing")
             else:
@@ -326,9 +322,6 @@ def main(*, hosted=False):
         elif route == "structural":
             from hbe_v6.workspace_structural import directory
             directory(terminal_registry(), source.runtime)
-        elif route == "weekly-extremes":
-            from hbe_v6.workspace_weekly_extremes import render_weekly_directory
-            render_weekly_directory(terminal_registry())
         elif route == "cio":
             _retain_workbook_history(source, owner.store)
             index = _archive_index(source, owner.store) if owner.store is not None else None
@@ -343,7 +336,8 @@ def main(*, hosted=False):
                                archive_index=_archive_index(source, owner.store) if route == "archive" else None)
             if route == "observatory":
                 from hbe_v6.workspace_structural import render_cycle
-                render_cycle(source.runtime, edition)
+                from hbe_v6.workspace_structural import current
+                render_cycle(source.runtime, (current(source.runtime) or {}).get("edition"))
             if route in ("radar", "observatory"):
                 render_reference_directory(references, ledger=route == "observatory", priorities=pins)
         st.html('<p class="hbe-terminal-end"><a href="#hbe-terminal-top">Back to workspace header</a></p>')

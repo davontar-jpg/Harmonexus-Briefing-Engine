@@ -443,7 +443,6 @@ def render_instrument(snapshot: InstrumentIntelligence, *, universe=None, runtim
     from .workspace_macro import build_workspace_macro, calendar_markers, render_calendar, render_intermarket, render_macro
     from .workspace_silver import render_historical, render_trend
     from .workspace_temporal import render_shared_temporal
-    from .workspace_weekly_extremes import render_weekly_instrument
 
     symbol = snapshot.instrument["id"]
     frames = frames or {}
@@ -454,7 +453,6 @@ def render_instrument(snapshot: InstrumentIntelligence, *, universe=None, runtim
     st.html(_identity(item, macro.market_reading))
     from .workspace_structural import render_structural
     render_structural(symbol, calendar_markers(macro), runtime)
-    render_weekly_instrument(symbol, calendar_markers(macro))
     st.html('<p class="hx-tab-hint">Swipe the analytical views, or use arrow keys to move between tabs.</p>')
     divisions = st.session_state.get("hbe_workspace_divisions", {})
     widget_key = f"hbe_workspace_tabs_{symbol}"
