@@ -21,7 +21,7 @@ function fixture(){
         const time=parts.hour+':'+parts.minute, day=[parts.year,parts.month,parts.day].join('-');
         return ({'yyyy-MM-dd':day,'HH:mm':time,'EEE':parts.weekday,Z:parts.timeZoneName.slice(3).replace(':','')})[f]||day+' '+time;
       }}});
-  for (const file of readdirSync('src').sort().filter(f=>/^(00|01|03|04|05|10|11|24|25|26|27|30|31|32|33|35|36|37|38|39)_/.test(f)))
+  for (const file of readdirSync('src').sort().filter(f=>/^(00|01|03|04|05|10|11|24|25|26|27|28|29|30|31|32|33|35|36|37|38|39|42)_/.test(f)))
     vm.runInContext(readFileSync('src/'+file,'utf8'),c,{filename:file});
   c.hxNotificationDeliverySuppressed_=m=>!!m.dryRun;
   c.hxWeiRequireOwner_=()=>{};
@@ -224,4 +224,40 @@ test('real executive builder keeps both editions, email, size budget and unverif
     assert.match(text,/2,795 pts/);
     assert.match(text,/4,120 pts · exploratory/);
   }
+});
+
+test('closed Sunday outlook: exact preview, one durable receipt, no live or absolute claim',()=>{
+  const {c,book,deps,sent}=fixture();
+  const patterns=book.instruments.XAGUSD.patterns;
+  for (const d of [3,5,10,20]) patterns[d]=Object.fromEntries(['bullish','bearish'].map(k=>
+    [k,{primary:{gross:d,post:d/2}}]));
+  c.hxWsaiBook_=()=>book;
+  const noon=Date.parse('2026-12-27T17:00:00Z');
+  deps.clock=()=>noon-1;
+  assert.equal(c.hxStructuralOutlook_(deps,'clock').attempted,0);
+  deps.clock=()=>noon;
+  assert.equal(c.hxWeiDispatchAt_(deps,{dryRun:true}).attempted,0);
+  const preview=c.hxStructuralOutlook_(deps,'preview');
+  assert.equal(sent.length,0);
+  for(const part of ['WEEKLY STRUCTURAL OUTLOOK','Tuesday 08:00','Wednesday 00:00','CONSOLIDATION','20 sessions: 20,000 pts / 10,000 pts',
+    'TREND-PRESERVATION','CATALYST WATCH','NEXT STRUCTURAL WATCH','No live confirmation']) assert.ok(preview.text.includes(part),part);
+  assert.doesNotMatch(preview.text,/WEEKLY EXTREME/);
+  assert.match(preview.text,/2026-12-30 14:00 ET/);
+  assert.throws(()=>c.hxStructuralOutlook_(deps,'attended','bad'),/mismatch/);
+  assert.equal(c.hxWeiDispatchAt_(deps).attempted,1);
+  assert.equal(c.hxStructuralOutlook_(deps,'attended',preview.digest).messageId,1);
+  assert.equal(c.hxWeiDispatchAt_(deps).attempted,0);
+  assert.deepEqual(sent,[preview.text]);
+});
+
+test('Sunday noon follows daylight time; no blind replay or expired sends',()=>{
+  const {c,book,deps}=fixture();
+  c.hxWsaiBook_=()=>book;
+  const noon=Date.parse('2027-04-04T16:00:00Z');
+  deps.clock=()=>noon;
+  deps.transport=()=>{throw Error('timeout');};
+  assert.equal(c.hxStructuralOutlook_(deps,'clock').state,'ambiguous');
+  assert.equal(c.hxStructuralOutlook_(deps,'clock').attempted,0);
+  deps.clock=()=>noon+hour;
+  assert.equal(c.hxStructuralOutlook_(deps,'clock').state,'outside_window');
 });

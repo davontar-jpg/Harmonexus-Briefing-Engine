@@ -14,13 +14,13 @@ function engine(){
   return c;
 }
 
-test('a renewed weekly schedule supersedes the frozen archive without a second clock',()=>{
+test('neither a renewed nor corrupt edition can restore retired absolute delivery',()=>{
   const c=engine(), packet={validUntil:'2027-01-01T22:00:00Z'};
   c.hxProps_=()=>({getProperty:()=>true});
   c.hxWsaiBook_=()=>({absolute:{schedule:packet}});
-  assert.equal(c.hxWeiActiveSchedule_(),packet);
+  assert.equal(c.hxWeiActiveSchedule_(),null);
   c.hxWsaiBook_=()=>{throw Error('digest mismatch');};
-  assert.throws(()=>c.hxWeiActiveSchedule_(),/digest/);
+  assert.equal(c.hxWeiActiveSchedule_(),null);
 });
 
 test('workstation context requires exact edition, reviewed H1 close, native count and freshness',()=>{

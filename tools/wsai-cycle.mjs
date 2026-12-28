@@ -19,8 +19,8 @@ function record(state,details={}) {
 }
 try {
   if(!['check','publish','renew'].includes(mode)||!process.argv[3]) throw Error();
-  const approved={'renew_structural.py':'5509503893849b44ad987f62fa52dce92ce9f759ec0fb633a3b812a9de7e1864',
-    'reviewed_silver.py':'0eb2d5aa4927b802f51811b530fa6af0af07fe4d986911ebe09594b983d0e6c6',
+  const approved={'renew_structural.py':'f1a0cc2a7ad808154f6eeceae31dda945e3874f8f9b26bcf4713a070cbecb7ca',
+    'reviewed_silver.py':'e9a0097278103e9aec77a6fe2512bdd4ca7fe9883f8cfc2e38b3a7d7bfe54535',
     'silver_sessions.json':'a87977184a845aaec042120c4c9aaf7e5376a6cf6a283c573f9c89ec06e7453f'};
   for(const [file,sha] of Object.entries(approved))
     if(createHash('sha256').update(readFileSync(resolve(dirname(program),file),'utf8').replace(/\r\n/g,'\n')).digest('hex')!==sha) throw Error();
@@ -41,7 +41,7 @@ try {
     if(out.revision!==run.revision || !out.verified || out.sent!==false) throw Error();
     stage='heartbeat';
     const s=JSON.parse(execFileSync(process.execPath,[resolve(here,'wsai-owner.mjs'),'inspect'],opts));
-    if(!s.registered || s.count!==1 || s.source!==run.revision || !s.policy.structural) throw Error();
+    if(!s.registered || s.count!==1 || s.source!==run.revision || !s.policy.structural || s.policy.absolute!==false || s.legacyEnabled!==false || s.pending!==0) throw Error();
     record(run.reviewRequired.length?'published_calendar_hold':'published',
       {through:run.through,revision:run.revision,review:run.reviewRequired,expires:s.until});
   }

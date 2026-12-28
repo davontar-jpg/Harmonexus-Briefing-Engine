@@ -32,7 +32,7 @@ function hxWeiContextCalendar_(now, symbols) {
     return [{id:event.id,label:event.label,at:new Date(starts).toISOString(),localDate:event.day,
       week:hxOperationalDayShift_(event.day,5-index),importance:tier,symbols,officialUrl:event.source,
       status:'scheduled',verifiedAt,validUntil,
-      relevance:'Can shift '+String(event.channel || 'USD and rate expectations')+' and challenge a developing weekly extreme.'}];
+      relevance:'Can shift '+String(event.channel || 'USD and rate expectations')+' and challenge the developing structure.'}];
   });
 }
 

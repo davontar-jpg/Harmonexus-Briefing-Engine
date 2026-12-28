@@ -101,11 +101,6 @@ function hxWsaiDispatch_(deps,mode) {
         if (old || now<until) reserved.push({symbol,start:win.start,end:win.end});
         if (now<due || now>=until || !hxWeiCanClaim_(old,id.members[0],now)) continue;
         id.members[0].band={kind:'structural',symbol,start:win.start,end:win.end};
-        // A longer absolute lead may already have claimed the window before WSAI activation.
-        const packet=deps.publication();
-        if (Array.isArray(packet?.windows) && packet.windows.some(w=>w.symbol===symbol &&
-            Date.parse(w.start)<win.end && Date.parse(w.end)>win.start &&
-            props.getProperty(hxWeiReceiptKey_({slotId:hxWeiSlotId_(w)})))) continue;
         let calendar=[];
         try {calendar=hxWeiContextCalendar_(new Date(now),[symbol]);} catch (_) { /* unavailable */ }
         const events=hxWeiEventRows_({symbol,week:win.week,localDate:win.localDate,

@@ -162,18 +162,13 @@ function hxExecutiveArchive_(silver, day, weekday, hour, abnormal) {
     const duration=data.recoveryMinutes && data.recoveryMinutes.n>=20 ? ' · median recovery '+data.recoveryMinutes.p50+' min' : '';
     return label.charAt(0).toUpperCase()+label.slice(1)+': median $'+q.p50.toFixed(3)+', p75 $'+q.p75.toFixed(3)+', p90 $'+q.p90.toFixed(3)+' per oz · '+q.n+' recovered paths'+duration+'.';
   };
-  const base=Object.keys(long.week).map(side=>{
-    const [d,r]=Object.entries(long.week[side]).sort((a,b)=>b[1].hits-a[1].hits)[0];
-    return d+' '+side+'s '+r.hits+'/'+r.n+' ('+(r.frequency*100).toFixed(1)+'%)';
-  }).join('; ');
   const reference=measure(long.daily[cohort],cohort+' daily prefix');
   const held=long.daily[cohort];
   const weekly=(cohort!=='consolidation')&&measure(long.weekly[cohort],cohort+' weekly prefix');
   const ranges=Object.values({long:long,recent:latest}).map(r=>r.scope+' · '+r.first.slice(0,10)+' to '+r.last.slice(0,10)+
     ': median day $'+r.range.daily.p50.toFixed(3)+' ('+r.range.daily.n+' sessions), week $'+r.range.weekly.p50.toFixed(3)+' ('+r.range.weekly.n+' weeks).');
   const session=long.overlap && long.overlap.n ? 'London–New York overlap contained '+long.overlap.hits+'/'+long.overlap.n+' historical daily highs; no forward expansion window is validated.' : '';
-  return {state:a.state,sha256:a.sha256,archiveThrough:latest.last,week:(weekday==='Mon'||weekday==='Fri')&&!abnormal ? base+'. Current week unresolved.' : '',
-    fullWeek:base+'. Recent Wednesday concentration unconfirmed.',range:ranges,
+  return {state:a.state,sha256:a.sha256,archiveThrough:latest.last,range:ranges,
     retracement:[reference,weekly,reference?'EV Trading Labs / Dukascopy '+long.first.slice(0,4)+'–'+long.last.slice(0,4)+' · historical recovered pullbacks, not stops.':''].filter(Boolean),
     fullRetracement:Object.keys(long.daily).flatMap(k=>{
       const d=long.daily[k], h=d.healthy;
@@ -181,59 +176,6 @@ function hxExecutiveArchive_(silver, day, weekday, hour, abnormal) {
         h && h.n>=20?'↳ Healthy continuations in '+k+' daily prefix: median $'+h.p50.toFixed(3)+'/oz ('+h.n+' recovered paths).':''];
     }).filter(Boolean),session:hour>=7 && hour<11 && !abnormal?session:'',fullSession:session,
     events:Object.entries(latest.events).map(([k,r])=>k+': '+r.eventsWithCompleteSession+' complete sessions; matched pre/post release windows are descriptive only.')};
-}
-
-function hxExecutiveWeeklyPreviewLines_(packet, now) {
-  // The same bounded handoff is used for generated release data and explicit no-send previews.
-  if (!packet || packet.schema!=='harmonexus.wei.briefing-preview.v1' || packet.symbol!=='XAGUSD' ||
-      typeof packet.as_of_utc!=='string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(packet.as_of_utc) ||
-      !Array.isArray(packet.lines) || packet.lines.length<2 || packet.lines.length>4) return [];
-  const age=now.getTime()-Date.parse(packet.as_of_utc);
-  if (!Number.isFinite(age) || age<0 || age>60*60000) return [];
-  const keys=['High:','Low:','Next watch:','Catalyst:'];
-  let previous=-1;
-  for(let i=0;i<packet.lines.length;i++) {
-    const line=packet.lines[i];
-    if (typeof line!=='string' || line.length>155 || line!==line.trim() ||
-        /[\u0000-\u001f\u007f-\u009f\u2028\u2029<>@]|(?:https?|file):\/\/|\b(?:bearer|credential|recipient|token)\b|\.secrets|[A-Za-z]:[\\/]/i.test(line)) return [];
-    const index=keys.findIndex(key=>line.startsWith(key+' ') && line.length>key.length+1);
-    if (index<0 || index<=previous || (i<2 && index!==i)) return [];
-    previous=index;
-  }
-  return packet.lines.slice();
-}
-
-function hxExecutiveWeeklyPublishedPacket_(now) {
-  try {
-    const plan=typeof hxWeiActiveSchedule_==='function' && hxWeiActiveSchedule_();
-    if (plan && Date.parse(plan.publishedAt)<=now && now<Date.parse(plan.validUntil)) {
-      const lines=['high','low'].map(side=>{
-        const w=plan.patterns.find(p=>p.symbol==='XAGUSD'&&p.side===side).windows[0];
-        return (side==='high'?'High: ':'Low: ')+w.weekday+' '+w.startClock+'–'+w.endClock+' ET · historical';
-      });
-      const next=plan.windows.find(w=>w.symbol==='XAGUSD'&&w.role==='primary'&&Date.parse(w.start)>now);
-      if (next) lines.push('Next watch: '+next.weekday+' '+next.startClock+' ET · '+next.side);
-      return {schema:'harmonexus.wei.briefing-preview.v1',symbol:'XAGUSD',as_of_utc:now.toISOString(),lines};
-    }
-  } catch (_) { return null; } // No failure of the weekly projection can block the daily briefing.
-  if (typeof HX_WEI_EXECUTIVE_PROJECTION_==='undefined') return null;
-  const source=HX_WEI_EXECUTIVE_PROJECTION_, clock=now.getTime(), day=24*60*60000;
-  if (!source || source.schema!=='harmonexus.wei.briefing-source.v1' || source.symbol!=='XAGUSD' ||
-      !/^[a-f0-9]{64}$/.test(source.publication_sha256 || '') || !Array.isArray(source.intervals) ||
-      !source.intervals.length || source.intervals.length>80) return null;
-  const start=Date.parse(source.starts_at_utc), expiry=Date.parse(source.expires_at_utc);
-  if (!Number.isFinite(start) || !Number.isFinite(expiry) || !Number.isFinite(clock) ||
-      expiry<=start || expiry-start>15*day || clock<start || clock>=expiry) return null;
-  let previous=start-1, lines=null;
-  for (let index=0;index<source.intervals.length;index++) {
-    const row=source.intervals[index];
-    if (!Array.isArray(row) || row.length!==2 || !Array.isArray(row[1])) return null;
-    const current=Date.parse(row[0]);
-    if (!Number.isFinite(current) || (index===0 && current!==start) || current<=previous || current>=expiry) return null;
-    previous=current;
-    if (current<=clock) lines=row[1];
-  }
-  return {schema:'harmonexus.wei.briefing-preview.v1',symbol:source.symbol,as_of_utc:now.toISOString(),lines};
 }
 
 function hxExecutiveBriefingSnapshot_(input) {
@@ -263,8 +205,6 @@ function hxExecutiveBriefingSnapshot_(input) {
     scores,macro,priority,changed,silver,dollar,structure,calendar,archive,monetary,shadow,relationships,auctionLines,
     structuralLines:silver && typeof hxWsaiBrief_==='function' ? hxExecutiveOptional_('structural timing',
       ()=>hxWsaiBrief_(now,input.runtime?.structural_context?.XAGUSD || hxWsaiInput_(hxProps_(),'XAGUSD')),[]) : [],
-    weeklyExtremeLines:silver ? hxExecutiveWeeklyPreviewLines_(Object.prototype.hasOwnProperty.call(input,'weeklyExtremePreview') ?
-      input.weeklyExtremePreview : hxExecutiveWeeklyPublishedPacket_(now),now) : [],
     liveProvider:currentAuction && currentAuction.provider};
 }
 
@@ -319,11 +259,11 @@ function hxExecutiveRender_(model) {
   const tactical=h('XAGUSD — SILVER MARKET DESK',silver?[
     'Published reading: '+hxExecutiveBias_(silver)+' · '+silver.confidence.toFixed(0)+'% confidence'+(silver.regimeAge>0?hxExecutiveSessionAge_(silver.regimeAge)+' in regime':'')+'.',
     silver.material && !model.changed.includes(silver)?hxSignedTransition_(silver.row):'',
-    live?source:'No verified current spot candles for range or extreme timing.'+(a?' Archive through '+a.archiveThrough.slice(0,10)+'.':'')
+    live?source:'No verified current spot candles for current range.'+(a?' Archive through '+a.archiveThrough.slice(0,10)+'.':'')
   ]:[],true);
   const sr=model.structure.get('XAGUSD'), inPriority=model.priority.includes(silver);
   const auction=h('AUCTION REQUIREMENT',silver ? (live && live.structure.length ? live.structure : sr && sr.eligible ? (inPriority?[]:hxExecutiveStructureLines_(sr,false)) : ['No verified current acceptance or invalidation level.']) : [],true);
-  const week=h('WEEKLY H/L WATCH',live?live.extremes:a?[a.week]:[],Boolean(live));
+  const week=h('WEEKLY RANGE',live?live.extremes:[],Boolean(live));
   const range=h('RANGE STATE',live?live.range:[],Boolean(live));
   const session=h('SESSION EXPANSION',live?live.sessions:a?[a.session]:[]);
   const research=silver && typeof HX_TREND_PRESERVATION!=='undefined'?HX_TREND_PRESERVATION:null;
@@ -335,12 +275,10 @@ function hxExecutiveRender_(model) {
   const reminder='Quod acquisitum est, custodi.\nProtect what has been gained.';
   const global=[regime,monetary,drivers,consensus,challenge,changes,priorities,calendar,cio];
   const tac=[tactical,week,range,trend,session,auction,gauges];
-  const weeklyTiming=h('WEEKLY EXTREME INTELLIGENCE',model.weeklyExtremeLines);
-  const structural=h('WEEKLY STRUCTURAL ANCHOR INTELLIGENCE',model.structuralLines);
+  const structural=h('WEEKLY STRUCTURAL ANCHOR INTELLIGENCE',model.structuralLines,Boolean(model.structuralLines?.length));
   // Append after existing optional sections so the new context cannot displace prior material.
   const tg1=hxExecutiveTelegram_([title+'\n\nGLOBAL MARKET INTELLIGENCE · EDITION I OF II'],global,['Continued in Edition II — Tactical Market Intelligence.']);
-  const tg2=hxExecutiveTelegram_(['HARMONEXUS\nTACTICAL MARKET INTELLIGENCE · EDITION II OF II\n'+date],tac.concat([weeklyTiming,structural]),[reminder,'Full institutional analysis is provided by email.']);
-  const sharedTiming=weeklyTiming.lines.length && tg2.includes('\n'+weeklyTiming.title+'\n') ? weeklyTiming : h(weeklyTiming.title,[]);
+  const tg2=hxExecutiveTelegram_(['HARMONEXUS\nTACTICAL MARKET INTELLIGENCE · EDITION II OF II\n'+date],tac.concat([structural]),[reminder,'Full institutional analysis is provided by email.']);
 
   const relation=model.relationships;
   const details=relation && relation.macroConsensus && relation.macroConsensus.evaluated>0 ?
@@ -355,10 +293,10 @@ function hxExecutiveRender_(model) {
     .map(s=>{const title=hxExecutiveText_(s.seasonalWatch.title,150);return title.startsWith(s.instrument)?title:s.instrument+' · '+title;});
   const long=hxExecutiveJoin_([title+(model.sourceStamp?'\nPublished scores: '+model.sourceStamp:'')],
     [regime,monetary,drivers,h(consensus.title,consensus.lines.concat(details)),challenge,priorities,calendar,tactical,range,live?week:h(week.title,[]),
-    h('WEEKLY EXTREMES & RANGE BASELINES',a?[a.fullWeek,...a.range,'Historical baselines; current daily/weekly completion is unverified. Archive reference: '+a.sha256.slice(0,12)+'.']:[]),
+    h('RANGE BASELINES',a?[...a.range,'Historical baselines; current daily/weekly completion is unverified. Archive reference: '+a.sha256.slice(0,12)+'.']:[]),
     trend,
     h('SESSION EXPANSION & EVENT PATHS',(live?live.sessions:[]).concat(a?[a.fullSession,...a.events]:[])),
-    h('AUCTION REQUIREMENT',live&&live.structure.length?live.structure:sr&&sr.eligible?hxExecutiveStructureLines_(sr,true):auction.lines),gauges,sharedTiming,structural,
+    h('AUCTION REQUIREMENT',live&&live.structure.length?live.structure:sr&&sr.eligible?hxExecutiveStructureLines_(sr,true):auction.lines),gauges,structural,
     changes,h('HISTORICAL SEASONAL CONTEXT',season),cio,h('OPERATOR DISCIPLINE',[reminder])],
     ['Decision support only. No trade execution.','Historical evidence: https://harmonexus-briefing-engine-ve6g9fnnnzsqsubtbwc5yt.streamlit.app/ → Instrument Lab → XAGUSD']);
   return {briefing:long,emailMessage:long,telegramMessage:tg1,telegramEditions:[tg1,tg2],runtime_id:model.reference,dailyKey:model.day,
