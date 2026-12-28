@@ -129,8 +129,8 @@ def _comparison_fields(reading):
 
 def _weekly_timing(lines):
     clean = tuple(text for line in lines if (text := _plain(line, limit=180)) != _UNKNOWN)
-    return (["", "### Weekly Extreme Intelligence", "", *[f"- {line}" for line in clean],
-             "", "XAGUSD historical timing reference. Not a forecast or a final weekly extreme."] if clean else [])
+    return (["", "### Weekly Structural Anchor Intelligence", "", *[f"- {line}" for line in clean],
+             "", "XAGUSD historical timing reference. Not a forecast."] if clean else [])
 
 
 def export_instrument(item: InstrumentIntelligence, *, macro=None) -> IntelligenceExport:

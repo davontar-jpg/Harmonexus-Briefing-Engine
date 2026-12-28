@@ -196,21 +196,30 @@ def weekly_briefing_preview(item, *, runtime=None, events=()):
     """One dated, send-free Silver handoff for the V6 briefing previews and exports."""
     if item is None or item.instrument["id"] != "XAGUSD" or item.source_mode != "live":
         return ()
-    from .wei_publication import briefing_lines
-
-    if runtime is not None:
-        operational, published = _operational(runtime, item.generated_at)
-        events, _, _, _, _ = _calendar("XAGUSD", operational, published, item.generated_at)
-    catalysts = tuple({"label": event.label, "scheduled_at": event.at.isoformat(), "status": event.status}
-                      for event in events if event.at is not None and event.status == "scheduled")
-    return briefing_lines("XAGUSD", as_of=item.generated_at, catalysts=catalysts)
+    from .workspace_structural import current, window, movement
+    release = current(runtime)
+    if not release or release.get("held"):
+        return ()
+    book = release["book"]
+    row = book["instruments"]["XAGUSD"]
+    through = row.get("through", book["through"])
+    if through > item.generated_at.date().isoformat():
+        return ()
+    lines = [f"Silver · 24 trading hours · through {through}"]
+    for side in ("bullish", "bearish"):
+        w = row["patterns"]["24h"][side]["primary"]
+        if w:
+            lines.append(f"{side.title()} origin: {window(w)} · {movement(row, w['gross'])} typical · "
+                         f"{movement(row, w['post'])} after confirmation")
+    lines.append(f"Rotation: lower {window(row['balance']['lower'])} · upper {window(row['balance']['upper'])}")
+    return tuple(lines)
 
 
 def _weekly_briefing_section(lines):
     if lines:
-        st.html('<section class="hbe-panel"><h2>Weekly Extreme Intelligence</h2>'
+        st.html('<section class="hbe-panel"><h2>Weekly Structural Anchor Intelligence</h2>'
                 '<ul class="hbe-context">' + ''.join(f'<li>{escape(line)}</li>' for line in lines) + '</ul>'
-                '<p class="hbe-context">XAGUSD · historical timing reference, not a final weekly extreme or a forecast.</p>'
+                '<p class="hbe-context">XAGUSD · historical timing reference, not a forecast.</p>'
                 '</section>')
 
 

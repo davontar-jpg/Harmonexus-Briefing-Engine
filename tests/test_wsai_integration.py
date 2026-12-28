@@ -84,7 +84,7 @@ def test_only_fresh_same_series_supplies_live_selection():
     runtime={'structural_context':{'XAGUSD':sample}}
     state,live=ui.context('XAGUSD',AG,NOW,runtime)
     html=ui.summary(AG,'24h',state,live,NOW,[])
-    assert live and html.index('bearish continuation · applicable')<html.index('bullish continuation')
+    assert live and html.index('bearish structural origin · applicable')<html.index('bullish structural origin')
     assert not ui.context('XAGUSD',AG,NOW+timedelta(minutes=71),runtime)[1]
     for k,v in [('symbol','EURJPY'),('source','old'),('as_of','invalid'),('verified',False),('provider','other')]:
         runtime['structural_context']['XAGUSD']={**sample,k:v}

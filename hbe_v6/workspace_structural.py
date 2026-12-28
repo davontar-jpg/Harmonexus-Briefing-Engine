@@ -157,7 +157,7 @@ def column(row,h,d,trend):
         return '<article>Insufficient eligible observations</article>'
     retained='—' if w['retained'] is None else f"{w['retained']:.1%}"
     hours='—' if w['duration'] is None else f"{w['duration']:g} h"
-    pairs=[('Favorable',movement(row,w['gross'])),('After confirmation',movement(row,w['post'])),
+    pairs=[('Typical move',movement(row,w['gross'])),('After confirmation',movement(row,w['post'])),
            ('Completed run',hours),('Pullback',movement(row,w['retracement'])),
            ('Retained',retained),('Intact & ahead',f"{w['positive']}/{w['n']}")]
     metrics=''.join(f'<div><dt>{k}</dt><dd>{v}</dd></div>' for k,v in pairs)
@@ -166,7 +166,7 @@ def column(row,h,d,trend):
         qualifier+=' · quote context only'
     other='Co-leader' if p['ties'] else 'Secondary'
     extra=' · '.join(f'{a} {b:02d}:00' for a,b in p['ties'][2:])
-    return f"""<article class="{d}"><b>{d} continuation{' · applicable' if trend==d else ''}</b>
+    return f"""<article class="{d}"><b>{d} structural origin{' · applicable' if trend==d else ''}</b>
     <h3>{w['day']} <span>{clock(w)}</span></h3>
     <p>{other} · {window(p['secondary'])}{' · '+extra if extra else ''}</p>
     <dl>{metrics}</dl><small>{w['weeks']} of {w['exposed']} trend-exposed weeks · {qualifier}<br>
@@ -328,7 +328,7 @@ def render_structural(sym,events=(),runtime=None,now=None):
 
 def render_cycle(runtime, edition):
     """Show bounded evidence only. Never render raw provider/owner records."""
-    from .wei_publication import reviewed_watches, timestamp
+    from .wei_publication import timestamp
     now=datetime.now(ET)
     start=(now+timedelta(days=(5-now.weekday())%7)).replace(hour=9,minute=0,second=0,microsecond=0)
     if start<=now:
@@ -351,15 +351,18 @@ def render_cycle(runtime, edition):
     def stamp(value):
         t=timestamp(value)
         return t.astimezone(ET).strftime('%b %d %H:%M ET') if t and t<=now else 'unverified'
-    plan=edition['absolute']['schedule']
-    current_week=timestamp(plan['publishedAt'])<=now<timestamp(plan['validUntil'])
+    # Accept the publication timestamp of pre-retirement editions, never their watch plan.
+    acquired=edition.get('acquiredAt') or edition.get('absolute',{}).get('schedule',{}).get('publishedAt')
+    start=timestamp(acquired)
+    end=datetime.fromisoformat(edition['through']).replace(tzinfo=ET,hour=17)+timedelta(days=7)
+    current_week=start and start<=now<end
     heartbeat=timestamp(pulse.get('at'))
     recent=heartbeat and timedelta(0)<=now-heartbeat<=timedelta(minutes=80)
     status=('Stale · renewal overdue or awaiting settlement' if not current_week else
             'Partial · provider hours pending' if edition['reviewRequired'] else 'Reviewed')
     st.caption(f"{status} · FXOpen through {edition['through']} · edition {release['Revision'][:12]}")
     st.caption('Settled observation '+stamp(edition['snapshot']['as_of'])+' · acquired and validated '+
-               stamp(plan['publishedAt'])+' · calculation verified by publication '+stamp(info.get('publishedAt')))
+               stamp(acquired)+' · calculation verified by publication '+stamp(info.get('publishedAt')))
     state={'idle':'scanning','no_current_publication':'expired','execution_failed_safe':'failed',
            'disabled':'disabled','dry_run':'suppressed','structural_only':'structural only'}.get(pulse.get('state'),'scan recorded')
     watch='unverified' if not recent else state
@@ -372,9 +375,7 @@ def render_cycle(runtime, edition):
     row=current(runtime)['book']['instruments']['XAGUSD']
     sample,live=context('XAGUSD',row,now,runtime)
     next_watch=inspection(row,sample,now) if live and current_week else 'Await fresh hourly verification'
-    upcoming=reviewed_watches('XAGUSD',now)
-    absolute=upcoming[0].start.strftime('%a %b %d %H:%M ET') if upcoming else 'No remaining reviewed primary window'
-    st.caption('Structural · '+next_watch+' · Absolute · '+absolute+
+    st.caption('Structural · '+next_watch+' · Weekly Structural Outlook · Sunday 12:00 ET'+
                ' · Local failures are unobservable until the workstation reports; a scan is not a delivery.')
 
 

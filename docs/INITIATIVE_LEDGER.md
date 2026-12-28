@@ -2,6 +2,13 @@
 
 Consult this ledger before acting on a repeated architectural directive. Only verified defects, a changed requirement or missing capability justify implementation. The private source and review archives remain on the controlled workstation.
 
+**Permanent owner correction · 2026-12-27 (supersedes prior WEI releases and acceptance reports).**
+Absolute weekly high/low timing, reminders and pattern changes are retired from all owner surfaces and sends.
+Preserve private research and ordinary price/range analysis. Never restore eligible legacy jobs from backups or
+renewals. The existing five-minute handler name is retained for compatibility only. WSAI owns structural pattern
+changes, qualified 60-minute watches, morning context and a separate Sunday noon New York historical outlook.
+Live confirmation is independently gated. Provider acceptance is not device receipt.
+
 | Initiative | State | Durable evidence |
 |---|---|---|
 | WEI (previous, five characters) | Released absolute weekly extremes, not structural origins. Renewal previously stopped at a private candidate. | PRs 14–16, WEI_005_RELEASE.md |
@@ -24,9 +31,18 @@ The price-free V6 seed is the approved 11 December edition. The research compani
 
 The dashboard consumes an optional digest-checked WSAI_Publication row in the existing five-minute batch. If absent it uses only the sealed reference. Only XAGUSD has a verified weekly increment adapter. Other instrument cohorts and non-horizon maps remain dated. A fresh reviewed structural context is required for direction selection. No inferred holiday session, automatic order, stop adjustment or retrospective signal.
 
-## Origin checks (ET)
+## Operational reconciliation · 27 December 2026 · no new character
 
-### Operational reconciliation · 27 December 2026 · no new character
+Post-merge acceptance (17:16 ET): [service #20](https://github.com/davontar-jpg/Harmonexus-Briefing-Engine/pull/20)
+→ [service #21](https://github.com/davontar-jpg/Harmonexus-Briefing-Engine/pull/21)
+`010a56eb9659f682e32c7aaa5e4b33caef19bc69`; [V6 #22](https://github.com/davontar-jpg/Harmonexus-Briefing-Engine/pull/22)
+`3990b66c8c10296b07164f9981cad59d78a04535`. Both validate jobs passed per PR. Source parity
+43/43. Live V6 rendered edition `d4cb1a791c23`, including the holiday adjustment, all five
+horizons, 25 distinct directory links, two annotated chart states and the matching Observatory
+pulse. Receipt audit: absolute pattern 11:48:48 and absolute high 17:03:45 ET accepted,
+not structural deliveries. Dec 27 morning log complete, two matching sent emails / one inbox.
+Signed-in context collector first scheduled 19:02 ET; no live proof from a replay. See
+[dated operational matrix](CIO_ACCEPTANCE_2026-12-27.md). Acceptance remains open.
 
 Read before repeating any initiative. PRs 17–19 remain the WSAI baseline. Production service PR 20
 (`e36b5d3`, parent `83e09ff`, all 43 files checked) restored absolute scheduling from the same
@@ -54,7 +70,7 @@ on `cf6ca7c`. Do not combine absolute highs/lows with retrospective origins or t
   Recovery: retain prior data columns and sealed increments. Roll back the paired reader and service
   through reviewed releases using their parents and verified backups; never reset unrelated work.
 
-### Historical examples
+## Origin checks (ET)
 
 In the sealed FXOpen bid cohort the Jan 21 2026 19:15 bullish origin was only confirmable Jan 22 01:00 (345 min). Movement to confirmation 2,978 reporting points; subsequent 24 trading hours favorable/adverse 5,575/942. Origin breach observed Jan 30 13:00. The Mar 17 00:45 bearish origin confirmed at 12:00 (675 min), with 3,338 points already traversed; subsequent favorable/adverse 3,623/984. Origin breach Apr 17 11:00. These are historical candle and close timestamps, not executable returns or indications that the weekly high/low was observable in advance.
 

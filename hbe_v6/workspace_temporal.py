@@ -108,13 +108,10 @@ def render_shared_temporal(item):
         for cohort in cohorts:
             summary = "".join(f'<li>{safe(name)}: <strong>{safe(value)}</strong></li>'
                               for name, value in cohort["conditions"])
-            frequencies = "".join(f'<li>{safe(name)}: <strong>{safe(value)}</strong> · {n} weeks'
-                                  f'{", limited sample" if n < 100 else ""}</li>'
-                                  for name, value, n in cohort["frequencies"])
             restriction = ("Daily-only cohort: intraday and session findings are unavailable." if cohort["daily_only"]
                            else "No event-conditioned forward probability or remaining-range estimate was inferred.")
             st.html(f'<section class="hbe-panel"><h3>{safe(cohort["alias"])}</h3>'
                     f'<p class="hx-reading-note">{safe(cohort["period"])}</p>'
-                    + (f'<ul>{summary}{frequencies}</ul>' if summary or frequencies else
+                    + (f'<ul>{summary}</ul>' if summary else
                        '<p class="hbe-empty">No supported timing findings were published for this cohort.</p>')
                     + f'<p class="hx-reading-note">{safe(restriction)}</p></section>')
