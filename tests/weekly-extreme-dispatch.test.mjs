@@ -77,159 +77,32 @@ test('disabled, uninstalled, forged, and dry-run executions cannot send or journ
   assert.equal(h.sent.length,0);
 });
 
-test('normal execution reserves before sending, then survives reentrant dispatcher and process restart',()=>{
+test('legacy jobs cannot send even if prior configuration, publication and pending jobs survive',()=>{
   const h=harness();
-  let concurrent;
-  h.c.transport=()=>{
-    assert.equal(h.receipts()[0].state,'claimed');
-    concurrent=h.run();
-    return {status:'accepted',id:89};
-  };
-  assert.deepEqual(h.run(),{state:'evaluated',attempted:1,outcomes:['accepted']});
-  assert.equal(concurrent.attempted,0);
-  assert.equal(h.receipts()[0].providerMessageId,89);
-  assert.equal(h.sent[0].target,'mock-target');
-  assert.match(h.sent[0].body,/WEEKLY EXTREME WATCH\n\nXAGUSD \/ Silver\nWEEKLY HIGH DAY\nFriday/);
-  assert.match(h.sent[0].body,/Weekday 13\/52 \(25.0%\) · Day \+ window 3\/52 \(5.8%\)/);
-  assert.match(h.sent[0].body,/No fresh verified market context available/);
-  assert.match(h.sent[0].body,/Quod acquisitum est, custodi\.$/);
-  const restarted=harness({store:h.store});
-  assert.equal(restarted.run().attempted,0);
-  assert.equal(restarted.sent.length,0);
-  assert.equal(restarted.attempts.context,0);
-  assert.doesNotMatch(JSON.stringify(h.debug),/mock-target|not-a-real-token/);
-});
-
-test('cannot reach the provider unless all grouped claims have been durably read back',()=>{
-  const h=harness({packet:edition({windows:[makeWindow('EURUSD'),makeWindow('GOLD')]})});
-  h.c.propertyHook=values=>{
-    const claims=Object.keys(values).filter(k=>k.includes('RECEIPT_'));
-    if (claims.length) h.store.delete(claims[0]);
-  };
-  assert.throws(()=>h.run(),/could not be verified/);
+  assert.equal(h.run().attempted,0);
+  for (const kind of ['pattern','watch','structural']) {
+    const result=h.ctx.hxWeiRunJob_({kind,members:[{slotId:'wsai|XAGUSD|old'}],
+      text:'WEEKLY EXTREME WATCH'},'v1',null,{...h.deps,structuralCurrent:()=>true},'mock-target');
+    assert.equal(result.state,'retired');
+  }
+  assert.equal(h.attempts.packet,0);
   assert.equal(h.sent.length,0);
-  assert.equal(h.receipts().length,1);
+  assert.deepEqual(h.receipts(),[]);
 });
 
-test('transport exceptions, ambiguous responses, and abandoned claims are never replayed',()=>{
-  for (const transport of [()=>{throw Error('synthetic provider timeout');},()=>({status:'ambiguous'}),()=>({status:'accepted'})]) {
-    const h=harness();
-    h.c.transport=transport;
-    assert.deepEqual(h.run().outcomes,['ambiguous']);
-    h.advance(5*MINUTE);
-    assert.equal(h.run().attempted,0);
-    assert.equal(h.sent.length,1);
-  }
-  const h=harness();
-  h.c.transport=()=>{h.c.lockBusy=true;return {status:'accepted',id:12};};
-  assert.deepEqual(h.run().outcomes,['audit_required']);
-  assert.equal(h.receipts()[0].state,'claimed');
-  assert.equal(harness({store:h.store}).run().attempted,0);
-});
-
-test('one explicit rate-limit retry is bounded; other proven rejections are terminal',()=>{
-  const h=harness();
-  h.c.transport=()=>({status:'rejected',reason:'Telegram explicitly rejected the request (HTTP 429).'});
-  assert.deepEqual(h.run().outcomes,['retry']);
-  h.advance(4*MINUTE); assert.equal(h.run().attempted,0);
-  h.advance(MINUTE); assert.deepEqual(h.run().outcomes,['rejected']);
-  h.advance(5*MINUTE); assert.equal(h.run().attempted,0);
-  assert.equal(h.sent.length,2);
-  const denied=harness();
-  denied.c.transport=()=>({status:'rejected',reason:'Telegram explicitly rejected the request (HTTP 403).'});
-  assert.deepEqual(denied.run().outcomes,['rejected']);
-  denied.advance(5*MINUTE); assert.equal(denied.run().attempted,0);
-  assert.equal(denied.sent.length,1);
-});
-
-test('passage of time or an owner policy update between claim and send blocks delivery',()=>{
-  for (const change of [h=>h.advance(20*MINUTE),h=>h.config({enabled:true,high:false})]) {
-    const h=harness();
-    h.c.propertyHook=values=>{if(Object.values(values).some(v=>v.includes('"claimed"')))change(h);};
-    assert.equal(h.run().attempted,0);
-    assert.equal(h.sent.length,0);
-  }
-});
-
-test('exact lead policy identities still share one durable semantic window receipt',()=>{
-  const h=harness({at:'2026-12-18T13:00:00Z'});
-  h.config({enabled:true,leadMinutes:120});
-  assert.equal(h.run().attempted,1);
-  assert.match(h.receipts()[0].id,/\|historical\|120$/);
-  assert.match(h.sent[0].body,/120 minutes/);
-  h.config({enabled:true,leadMinutes:60});
-  h.advance(HOUR);
+test('permanent retirement invalidates pending work without deleting shared triggers or receipts',()=>{
+  const h=harness(), original=h.triggers.slice();
+  h.ctx.hxWsaiConfig_=()=>({structural:true,patterns:true,absolute:true});
+  h.props.setProperty(PREFIX+'PENDING_1','old');
+  h.props.setProperty(PREFIX+'LOOKAHEAD','old');
+  h.props.setProperty(PREFIX+'RECEIPT_old','{}');
+  assert.throws(()=>h.ctx.enableWeeklyExtremeWatch(),/retired/);
+  const result=h.ctx.disableWeeklyExtremeWatch();
+  assert.equal(result.remaining,0);
+  assert.equal(h.props.getProperty(PREFIX+'PENDING_1'),null);
+  assert.equal(h.props.getProperty(PREFIX+'LOOKAHEAD'),null);
+  assert.equal(h.props.getProperty(PREFIX+'RECEIPT_old'),'{}');
+  assert.deepEqual(h.triggers,original);
+  assert.equal(JSON.parse(h.props.getProperty('HX_WSAI_CONFIG')).absolute,false);
   assert.equal(h.run().attempted,0);
-  assert.equal(h.sent.length,1);
-  assert.equal(h.receipts().length,1);
-});
-
-test('Silver remains standalone and first, overlapping other instruments consolidate, disabled rows never send',()=>{
-  const packet=edition({windows:[makeWindow('GOLD'),makeWindow('GBPUSD'),makeWindow(),makeWindow('EURUSD')]});
-  const h=harness({packet});
-  h.config({enabled:true,instruments:{EURUSD:{enabled:false}}});
-  assert.deepEqual(h.run().outcomes,['accepted','accepted']);
-  assert.match(h.sent[0].body,/XAGUSD/);
-  assert.doesNotMatch(h.sent[0].body,/GOLD|GBPUSD|EURUSD/);
-  assert.match(h.sent[1].body,/GOLD/);
-  assert.match(h.sent[1].body,/GBPUSD/);
-  assert.doesNotMatch(h.sent[1].body,/XAGUSD|EURUSD/);
-  assert.equal(h.receipts().length,3);
-});
-
-test('late clock, holiday closure and stale publication never contact the provider',()=>{
-  for (const at of ['2026-12-18T14:15:00Z','2026-12-18T15:00:00Z','2026-12-26T05:00:00Z']) {
-    const h=harness({at});
-    assert.equal(h.run().attempted,0);
-    assert.equal(h.attempts.context,0);
-  }
-  const closed=harness({packet:edition({windows:[makeWindow('XAGUSD','high',{venueStatus:'closed'})]})});
-  assert.equal(closed.run().attempted,0);
-  assert.equal(closed.sent.length,0);
-});
-
-test('material publication changes archive the accepted baseline and emit exactly one event',()=>{
-  const profile=(lastWeek,weekday,dayCount)=>({symbol:'XAGUSD',name:'Silver',side:'high',qualification:'descriptive',
-    basis:'Same provider spot Bid H1',firstWeek:'2025-12-12',lastWeek,n:52,dayCount,
-    windows:[{weekday,startClock:'10:00',endClock:'11:00',count:5}]});
-  const h=harness({at:'2026-12-12T05:00:00Z',packet:edition({patterns:[profile('2026-12-04','Thursday',13)]})});
-  assert.equal(h.run().attempted,0);
-  const more=edition({patterns:[profile('2026-12-11','Friday',14)],sourceSha256:'b'.repeat(64)});
-  h.c.packet=more;
-  assert.deepEqual(h.run().outcomes,['accepted']);
-  assert.match(h.sent[0].body,/WEEKLY EXTREME PATTERN CHANGE/);
-  assert.match(h.sent[0].body,/Previous: Thursday 10:00–11:00 ET/);
-  assert.match(h.sent[0].body,/New: Friday 10:00–11:00 ET/);
-  assert.equal(h.run().attempted,0);
-  const history=json(h.ctx.getWeeklyExtremeWatchPatternArchive());
-  assert.equal(history[0].previous.windows[0].weekday,'Thursday');
-  h.ctx.disableWeeklyExtremeWatch();
-  assert.equal(json(h.ctx.getWeeklyExtremeWatchPatternArchive()).length,1);
-});
-
-test('owner activation installs precisely one dedicated clock, explicit preview never sends, and disable preserves daily trigger',()=>{
-  const h=harness({at:START,seedConfig:false});
-  h.triggers.push(h.makeTrigger('sendDailyBriefing','morning'));
-  assert.equal(h.ctx.inspectWeeklyExtremeWatch().state,'disabled');
-  assert.equal(h.ctx.previewWeeklyExtremeWatch().dueAt,'2026-12-18T14:00:00.000Z');
-  assert.match(h.ctx.previewWeeklyExtremeWatch().text,/Window opens in:\n60 minutes/);
-  assert.equal(h.attempts.writes,0);
-  assert.equal(h.sent.length,0);
-  h.c.active='';
-  assert.throws(()=>h.ctx.enableWeeklyExtremeWatch(),/authenticated Harmonexus owner/);
-  h.c.active='owner';
-  assert.equal(h.ctx.enableWeeklyExtremeWatch().sent,false);
-  assert.equal(h.ctx.enableWeeklyExtremeWatch().sent,false);
-  assert.equal(h.triggers.length,2);
-  assert.equal(h.ctx.inspectWeeklyExtremeWatch().registered,true);
-  h.advance(FRIDAY);
-  assert.equal(h.ctx.dispatchWeeklyExtremeWatch({triggerUid:'clock-wei-1',authMode:'LIMITED'}).attempted,0);
-  h.c.effective='somebody-else';
-  assert.equal(h.ctx.dispatchWeeklyExtremeWatch({triggerUid:'clock-wei-1',authMode:'FULL'}).attempted,0);
-  h.c.effective='owner';
-  assert.equal(h.ctx.dispatchWeeklyExtremeWatch({triggerUid:'clock-wei-1',authMode:'FULL'}).attempted,1);
-  assert.equal(h.ctx.inspectWeeklyExtremeWatch().latestReceipt.state,'accepted');
-  assert.equal(h.ctx.disableWeeklyExtremeWatch().removed,1);
-  assert.equal(h.triggers[0].getHandlerFunction(),'sendDailyBriefing');
-  assert.equal(h.ctx.dispatchWeeklyExtremeWatch({triggerUid:'clock-wei-1',authMode:'FULL'}).attempted,0);
 });

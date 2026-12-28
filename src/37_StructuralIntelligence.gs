@@ -3,7 +3,7 @@ const HX_WSAI_ = Object.freeze({minute:60000, hour:3600000, zone:'America/New_Yo
 
 function hxWsaiConfig_(raw) {
   const value = typeof raw==='string' ? hxWeiJson_(raw) : raw;
-  const cfg={structural:false,updates:false,patterns:false,absolute:true,leadMinutes:60,symbols:['XAGUSD']};
+  const cfg={structural:false,updates:false,patterns:false,absolute:false,leadMinutes:60,symbols:['XAGUSD']};
   if (raw==null) return cfg;
   if (!hxWeiObject_(value) || Object.keys(value).some(k=>!hxWeiOwn_(cfg,k))) throw Error('Invalid structural preferences.');
   const result={...cfg,...value};
@@ -11,6 +11,7 @@ function hxWsaiConfig_(raw) {
       ![60,120].includes(result.leadMinutes) || !Array.isArray(result.symbols) ||
       result.symbols.some(s=>!hxWeiSymbol_(s) || !hxWeiOwn_(hxWsaiPublication_().instruments,s))) throw Error('Unsupported structural option.');
   result.symbols=[...new Set(['XAGUSD',...result.symbols])];
+  result.absolute=false;
   return result;
 }
 
@@ -109,11 +110,12 @@ function hxWsaiBrief_(now,raw) {
   const env=raw?.symbol==='XAGUSD'?hxWsaiEnvironment_(book,raw,now):null;
   const windows=hxWsaiWindows_(book,'XAGUSD',raw,Number(now));
   const next=windows[0];
-  const options=env?hxWsaiChoices_(row,env.trend):[];
-  const refs=options.length?[options[0]]:['bullish','bearish'].map(d=>hxWsaiChoices_(row,d)[0]).filter(Boolean);
+  const rotation=row.balance;
+  const refs=['bullish','bearish'].map(d=>hxWsaiChoices_(row,d)[0]).filter(Boolean);
   return ['XAGUSD · '+(env?env.text:'current structure unverified')+' · historical only',
     ...refs.map(w=>w.direction+' · '+w.day+' '+hxWsaiClock_(w)+' · '+hxWsaiMovement_(row,w.gross)+
       (w.rotation?' successful rotation':(w.n<5?' · exploratory':' · 24H'))),
+    'Rotation · lower '+rotation.lower.day+' '+hxWsaiClock_(rotation.lower)+' · upper '+rotation.upper.day+' '+hxWsaiClock_(rotation.upper),
     'Next inspection: '+(next?next.localDate+' '+hxWsaiClock_(next.w):'await verified structure and session hours.')];
 }
 

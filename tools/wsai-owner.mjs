@@ -37,11 +37,15 @@ export async function recordBinding(request,id,workbook){
 }
 
 async function run(mode){
-  const names={promote:'promoteStructuralEdition',inspect:'inspectStructuralRelease',start:'startStructuralContinuity',probe:'probeStructuralProvider',hour:'stageStructuralContext'};
+  const names={retire:'disableWeeklyExtremeWatch',preview:'ownerStructuralOutlook',outlook:'ownerStructuralOutlook',promote:'promoteStructuralEdition',inspect:'inspectStructuralRelease',start:'startStructuralContinuity',probe:'probeStructuralProvider',hour:'stageStructuralContext'};
   if(!Object.hasOwn(names,mode)) throw Error('mode');
   const {exec,workbook}=JSON.parse(await fs.readFile(config,'utf8'));
   if(![exec,workbook].every(s=>/^[\w-]{20,200}$/.test(s))) throw Error('binding');
   let parameters=[];
+  if(mode==='outlook'){
+    if(!/^[a-f0-9]{64}$/.test(process.argv[3])||process.argv[4]!=='--confirm')throw Error('mode');
+    parameters=[process.argv[3]];
+  }
   if(mode==='hour'){
     const program=path.resolve(dir,'../../cio-web/tools/observed_silver.py');
     if(hash((await fs.readFile(program,'utf8')).replace(/\r\n/g,'\n'))!=='682e4a80bdb37a68f1ce1b81bc366e1a082503841ad3715c63a759c46aa90649') throw Error('packet');
@@ -63,7 +67,7 @@ async function run(mode){
   const request=await client();
   const response=await request('scripts/'+exec+':run','POST',{function:names[mode],parameters,devMode:true});
   const result=response.response?.result;
-  if(response.error||response.done!==true||result?.sent!==false) {
+  if(response.error||response.done!==true||(result?.sent!==false && !(mode==='outlook' && result?.sent===true && result.state==='accepted' && Number.isInteger(result.messageId)))) {
     const detail=response.error?.details?.[0];
     const stack=detail?.scriptStackTraceElements?.filter(x=>/^\w+$/.test(x.function)).map(x=>[x.function,x.lineNumber]);
     console.error(JSON.stringify({status:'execution_failed',stack}));

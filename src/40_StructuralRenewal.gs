@@ -65,25 +65,7 @@ function hxWsaiCheckWeek_(v,book) {
   }
   if (![v.balance.lower,v.balance.upper].every(w=>w.hits>0&&w.events>=w.hits&&w.end===w.start+4))
     throw Error('Missing rotation evidence');
-  if (v.absolute || v.through>='2026-12-25') hxWsaiAbsoluteGate_(v);
-}
-
-function hxWsaiAbsoluteGate_(v) {
-  const packet=v.absolute.schedule, sample=v.absolute.periods['52'];
-  const from=Date.parse(packet.publishedAt), until=Date.parse(packet.validUntil);
-  const friday=new Date(Date.parse(v.through)+604800000).toISOString().slice(0,10);
-  const verified=(side,w)=>sample.extremes[side].primary.concat(sample.extremes[side].joint).some(j=>j.day===w.weekday && j.start===w.startClock &&
-    j.end===w.endClock && j.count===w.count);
-  if (sample.n!==52 || sample.elapsed!==52 || sample.last_week!==v.through ||
-      packet.schema!=='harmonexus.wei.watch.v1' || !/^[a-f0-9]{64}$/.test(packet.sourceSha256) ||
-      !(from>=Date.parse(v.snapshot.as_of) && from<until) || until!==hxAuctionOffsetTime_(friday,'17:00','America/New_York') ||
-      packet.events.length || packet.patterns.map(p=>p.side).sort().join()!=='high,low' ||
-      packet.patterns.some(p=>p.symbol!=='XAGUSD'||p.name!=='Silver'||p.lastWeek!==v.through||p.n!==52||
-        !p.windows.length||p.windows.some(w=>!verified(p.side,w))) ||
-      packet.windows.length>50 || packet.windows.some(w=>w.symbol!=='XAGUSD'||w.name!=='Silver'||w.week!==friday||
-        w.n!==52||!hxWeiWindowValid_(w,from,until)||!verified(w.side,w)||
-        !v.sessions.some(s=>Date.parse(s.open)<=Date.parse(w.start)&&Date.parse(w.end)<=Date.parse(s.close))))
-    throw Error('Unverified absolute publication');
+  // Previously sealed editions may include a legacy research attachment. Never project it.
 }
 
 function hxWsaiBook_() {
@@ -95,7 +77,7 @@ function hxWsaiBook_() {
   const v=hxWsaiDecode_(revision,body);
   Object.assign(book.instruments.XAGUSD,{patterns:v.patterns,balance:v.balance,snapshot:v.snapshot,weeks:v.weeks});
   return {...book,through:v.through,source:revision,sessions:v.sessions,historical:v.historical,calendarSource:v.calendarSource,
-    absolute:v.absolute,reviewRequired:v.reviewRequired};
+    reviewRequired:v.reviewRequired};
 }
 
 /** Owner only, data promotion only. No arbitrary sheet, source edit, schedule change, or delivery. */
@@ -133,13 +115,13 @@ function inspectStructuralRelease() {
   const watches=hxWsaiWindows_(book,'XAGUSD',input,now);
   const t=inspectWeeklyExtremeWatch();
   const previous=hxWeiJson_(props.getProperty(hxWeiReceiptKey_({slotId:'wsai|XAGUSD|watch|'+Date.parse('2026-12-22T01:00:00Z')})));
-  const preview=book.absolute && hxWeiPreviewFrom_(book.absolute.schedule,t.config,now,'XAGUSD');
+  const pending=Object.keys(props.getProperties()).filter(k=>k.startsWith(hxWeiKey_('PENDING_'))).length;
   const receipts=Object.entries(props.getProperties()).filter(([k])=>k.startsWith(hxWeiKey_('RECEIPT_')))
     .map(([,r])=>hxWeiJson_(r)).filter(Boolean).sort((a,b)=>b.at-a.at).slice(0,12)
     .map(r=>({kind:r.band?.kind||(r.id?.startsWith('wei|pattern|')?'absolute_pattern':
       r.id?.includes('|pattern|')?'structural_pattern':'other'),start:r.band?.start||null,at:r.at,state:r.state,accepted:!!r.providerMessageId}));
   return {source:book.source,through:book.through,until:lease?.until||null,policy:cfg,
-    receipts,dec21:previous?.state||null,absoluteState:t.state,nextAbsolute:preview?.dueAt||null,
+    receipts,dec21:previous?.state||null,absoluteState:t.state,legacyEnabled:t.config.enabled,pending,nextAbsolute:null,
     sessionCount:book.sessions?.length||0,registered:t.registered,count:t.managedTriggerCount,
     telegramConfigured:t.telegramConfigured,scan:t.lastScan,monitor:hxWeiJson_(props.getProperty('HX_WSAI_HEALTH')),
     regime:hxWsaiEnvironment_(book,input,now)?.trend||null,next:watches[0]?.start||null,sent:false};
@@ -167,6 +149,6 @@ function startStructuralContinuity() {
   if (!t.registered || t.count!==1 || !t.telegramConfigured || !t.until || Date.parse(t.until)<=Date.now())
     throw Error('No eligible owner clock or publication');
   if (!hxProps_().getProperty('HX_WSAI_CONFIG'))
-    configureStructuralWatches({structural:true,patterns:true,updates:false,absolute:true,leadMinutes:60});
+    configureStructuralWatches({structural:true,patterns:true,updates:false,absolute:false,leadMinutes:60});
   return inspectStructuralRelease();
 }

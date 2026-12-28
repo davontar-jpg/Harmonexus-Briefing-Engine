@@ -3,8 +3,8 @@ import fs from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {sourceFiles,differences,gitSource} from './release-weekly-extreme-watch.mjs';
 import {client,hash,recordBinding} from './wsai-owner.mjs';
-const base='e36b5d372125adaaf5680f7ae2b1ed90a42d3d88';
-const dir='.secrets/wsai-004', backup=dir+'/pre-observation-sync.json';
+const base='010a56eb9659f682e32c7aaa5e4b33caef19bc69';
+const dir='.secrets/wsai-004', backup=dir+'/pre-structural-only.json';
 const equal=(x,y)=>Object.values(differences(x,y)).every(a=>!a.length);
 async function run(){
   const [mode,sha,confirm]=process.argv.slice(2);
@@ -12,7 +12,7 @@ async function run(){
   const id=process.env.HARMONEXUS_SCRIPT_ID,workbook=process.env.HARMONEXUS_WORKBOOK_ID;
   if(hash(id+'|'+workbook)!=='6f90b393f06fd6cb0612b3cb9bf6f4b2d968b725523c7024130ee421f1e29101')throw Error('binding');
   const old=gitSource(base),candidate=gitSource(sha),diff=differences(old,candidate);
-  if(diff.removed.length||diff.added.length||diff.changed.join()!=='40_StructuralRenewal,41_StructuralObservation')throw Error('scope');
+  if(diff.removed.length||diff.added.join()!=='42_StructuralOutlook'||diff.changed.join()!=='26_ExecutiveBriefing,33_WeeklyExtremeWatchDispatcher,35_WeeklyExtremeWatchContext,37_StructuralIntelligence,39_StructuralWatchBridge,40_StructuralRenewal')throw Error('scope');
   const request=await client(),root='projects/'+id;
   if((await request(root)).parentId!==workbook)throw Error('binding');
   const get=async()=>sourceFiles((await request(root+'/content')).files);
